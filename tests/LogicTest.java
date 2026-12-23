@@ -302,6 +302,181 @@ public class LogicTest {
                         && BrowserAddons.videoSpeedScript(2.0).contains("catch")
                         && BrowserAddons.readerExtractScript().contains("catch"));
 
+
+        // --- v3.0: actualización desde GitHub ---
+        check("v3: 3.0 es más nueva que 2.7",
+                V3Policy.isNewer("v3.0", "2.7"));
+        check("v3: 2.6.1 no es más nueva que 3.0",
+                !V3Policy.isNewer("v2.6.1", "3.0"));
+        check("v3: misma versión no avisa",
+                !V3Policy.isNewer("v3.0", "3.0"));
+        check("v3: 3.0.1 gana a 3.0",
+                V3Policy.compareVersions("3.0.1", "3.0") > 0);
+        check("v3: versión rara no avisa",
+                !V3Policy.isNewer("basura", "3.0")
+                        && !V3Policy.isNewer(null, "3.0"));
+        String releaseJson = "{\"tag_name\":\"v3.1\",\"assets\":[{"
+                + "\"browser_download_url\":\"https://github.com/Edgarftnx00/"
+                + "navblok/releases/download/v3.1/NavBLOK.apk\"}]}";
+        check("v3: lee tag del release",
+                "v3.1".equals(V3Policy.releaseTag(releaseJson)));
+        check("v3: lee APK del release solo de github.com",
+                V3Policy.releaseApkUrl(releaseJson).endsWith("NavBLOK.apk")
+                        && V3Policy.releaseApkUrl(
+                                "{\"browser_download_url\":\"https://malo.com/x.apk\"}")
+                                == null);
+        check("v3: JSON roto no crashea",
+                V3Policy.releaseTag("{roto") == null
+                        && V3Policy.releaseApkUrl(null) == null);
+        check("v3: revisión automática máximo 1 vez al día",
+                V3Policy.updateCheckDue(0, 1000)
+                        && !V3Policy.updateCheckDue(1000, 1000 + 3600000)
+                        && V3Policy.updateCheckDue(1000, 1000 + 86400000));
+
+        // --- v3.0: DNS cifrado con respaldo ---
+        check("v3: DoH Cloudflare/Google/Quad9",
+                V3Policy.dohUrl(0).contains("1.1.1.1")
+                        && V3Policy.dohUrl(1).contains("8.8.8.8")
+                        && V3Policy.dohUrl(2).contains("9.9.9.9")
+                        && V3Policy.dohUrl(99) == null);
+        byte[] dohResp = NetPolicy.buildErrorResponse(q, 0);
+        check("v3: respuesta DoH válida con mismo ID",
+                V3Policy.validDnsResponse(dohResp, 0x1234));
+        check("v3: respuesta DoH con otro ID se rechaza y cae a DNS normal",
+                !V3Policy.validDnsResponse(dohResp, 0x9999)
+                        && !V3Policy.validDnsResponse(new byte[3], 1)
+                        && !V3Policy.validDnsResponse(null, 1));
+
+        // --- v3.0: anti-phishing / anti-minería ---
+        check("v3: seguridad bloquea phishing listado",
+                V3Policy.shouldBlockSecurity(true, "banco-falso.example.com", true));
+        check("v3: seguridad apagada no bloquea",
+                !V3Policy.shouldBlockSecurity(false, "banco-falso.example.com", true));
+        check("v3: bancos y redes protegidos nunca caen por seguridad",
+                !V3Policy.shouldBlockSecurity(true, "bbva.mx", true)
+                        && !V3Policy.shouldBlockSecurity(true, "www.banamex.com", true)
+                        && !V3Policy.shouldBlockSecurity(true, "instagram.com", true)
+                        && !V3Policy.shouldBlockSecurity(true, "web.whatsapp.com", true)
+                        && !V3Policy.shouldBlockSecurity(true, "mercadolibre.com.mx", true));
+        check("v3: parecido a banco no queda protegido por error",
+                !V3Policy.isProtectedDomain("bbva-mx-seguro.example.com")
+                        && V3Policy.shouldBlockSecurity(
+                                true, "bbva-mx-seguro.example.com", true));
+        if (args.length > 1) {
+            Set<String> sec = new HashSet<>();
+            for (String line : Files.readAllLines(Paths.get(args[1]))) {
+                line = line.trim();
+                if (!line.isEmpty() && !line.startsWith("#")) sec.add(line);
+            }
+            check("v3: semilla de seguridad embebida real", sec.size() > 300);
+            String[] mustPassSec = {"bbva.mx", "banamex.com", "banorte.com",
+                    "instagram.com", "facebook.com", "whatsapp.com",
+                    "tiktok.com", "google.com", "youtube.com", "github.com",
+                    "mercadolibre.com.mx", "x.com"};
+            boolean secClean = true;
+            for (String good : mustPassSec) {
+                if (BlockList.matchesSuffix(good, sec)
+                        && V3Policy.shouldBlockSecurity(true, good, true)) {
+                    secClean = false;
+                }
+            }
+            check("v3: semilla no bloquea bancos ni redes", secClean);
+        }
+
+        // --- v3.0: favoritos e historial ---
+        String fav = V3Policy.addEntry("", "Ejemplo", "https://ejemplo.com/", 100);
+        fav = V3Policy.addEntry(fav, "Otro", "https://otro.com/pagina", 100);
+        check("v3: favoritos reciente primero",
+                V3Policy.parseEntries(fav).size() == 2
+                        && V3Policy.parseEntries(fav).get(0)[1]
+                                .equals("https://otro.com/pagina"));
+        fav = V3Policy.addEntry(fav, "Ejemplo 2", "https://ejemplo.com/", 100);
+        check("v3: favorito duplicado no se repite",
+                V3Policy.parseEntries(fav).size() == 2
+                        && V3Policy.parseEntries(fav).get(0)[0].equals("Ejemplo 2"));
+        check("v3: quitar favorito",
+                V3Policy.parseEntries(
+                        V3Policy.removeEntry(fav, "https://ejemplo.com/")).size() == 1);
+        check("v3: historial recorta al máximo",
+                V3Policy.parseEntries(V3Policy.addEntry(
+                        "A\thttps://a.com\nB\thttps://b.com",
+                        "C", "https://c.com", 2)).size() == 2);
+        check("v3: líneas corruptas de historial se ignoran",
+                V3Policy.parseEntries("basura\nX\tno-es-url\nY\thttps://y.com")
+                        .size() == 1);
+        check("v3: modo privado no guarda historial",
+                !V3Policy.shouldRecordHistory(true, "https://ejemplo.com")
+                        && V3Policy.shouldRecordHistory(false, "https://ejemplo.com")
+                        && !V3Policy.shouldRecordHistory(false, "about:blank"));
+        check("v3: título con saltos no rompe el guardado",
+                V3Policy.parseEntries(V3Policy.addEntry(
+                        "", "Hola\nmundo\tx", "https://ejemplo.com", 10)).size() == 1);
+
+        // --- REGRESIÓN Edgar: que no quite el internet ---
+        check("regresión: apagar datos (sin red) responde error rápido, no cuelga",
+                NetPolicy.buildErrorResponse(q, 2).length >= 12);
+        check("regresión: encender datos / WiFi->datos reconstruye túnel",
+                NetPolicy.shouldRebuildTunnel(true, 10, 20)
+                        && NetPolicy.shouldRebuildTunnel(true, 20, 10));
+        check("regresión: fail-open con respaldos DNS si el elegido cae",
+                NetPolicy.upstreamOrder(new String[]{"1.1.1.1"},
+                        new String[]{"8.8.8.8", "9.9.9.9"}).size() == 3);
+        check("regresión: DNS privado Automático NO avisa, hostname sí",
+                !NetPolicy.shouldWarnPrivateDns("opportunistic", null)
+                        && NetPolicy.shouldWarnPrivateDns("hostname", "dns.x.com"));
+        check("regresión: pausa vigente no se pierde y vencida reanuda",
+                NetPolicy.restoreAction(NetPolicy.DESIRED_PAUSED, 9000, 1000)
+                        == NetPolicy.DESIRED_PAUSED
+                        && NetPolicy.restoreAction(NetPolicy.DESIRED_PAUSED, 500, 1000)
+                        == NetPolicy.DESIRED_ON);
+        check("regresión: apagado limpio no se reenciende solo",
+                NetPolicy.restoreAction(NetPolicy.DESIRED_OFF, 0, 1000)
+                        == NetPolicy.DESIRED_OFF);
+        check("regresión: contador/NXDOMAIN conserva ID de la consulta",
+                nx[0] == 0x12 && nx[1] == 0x34);
+        check("regresión: navegador no bloquea página principal",
+                !NetPolicy.shouldBlockBrowserRequest(
+                        "https://ejemplo.com", true, true));
+        check("regresión: descargar/compartir sigue solo directo público",
+                NetPolicy.downloadDecision("https://cdn.ejemplo.com/v.mp4")
+                        == NetPolicy.DOWNLOAD_DIRECT
+                        && NetPolicy.downloadDecision(
+                                "https://www.tiktok.com/@x/video/1")
+                        == NetPolicy.DOWNLOAD_SOCIAL);
+        check("regresión: modo privado no guarda y limpia al salir",
+                !NetPolicy.browserSavesData(true)
+                        && NetPolicy.clearBrowserDataOnExit(true)
+                        && NetPolicy.browserSavesData(false));
+
+        // --- v3.1: anti-salto DoH de Chrome (prueba 6% de Edgar) ---
+        check("v3.1: dns.google es endpoint DoH",
+                NetPolicy.isDohDomain("dns.google"));
+        check("v3.1: mozilla/chrome.cloudflare-dns.com caen por sufijo",
+                NetPolicy.isDohDomain("mozilla.cloudflare-dns.com")
+                        && NetPolicy.isDohDomain("chrome.cloudflare-dns.com"));
+        check("v3.1: quad9/opendns/nextdns DoH detectados",
+                NetPolicy.isDohDomain("dns.quad9.net")
+                        && NetPolicy.isDohDomain("doh.opendns.com")
+                        && NetPolicy.isDohDomain("dns.nextdns.io"));
+        check("v3.1: servicios raíz NO se bloquean",
+                !NetPolicy.isDohDomain("google.com")
+                        && !NetPolicy.isDohDomain("www.google.com")
+                        && !NetPolicy.isDohDomain("cloudflare.com")
+                        && !NetPolicy.isDohDomain("quad9.net")
+                        && !NetPolicy.isDohDomain("opendns.com")
+                        && !NetPolicy.isDohDomain("nextdns.io")
+                        && !NetPolicy.isDohDomain("whatsapp.net")
+                        && !NetPolicy.isDohDomain("bbva.mx"));
+        check("v3.1: anti-salto respeta interruptor y lista blanca",
+                NetPolicy.shouldBlockDohBypass(true, "dns.google", false)
+                        && !NetPolicy.shouldBlockDohBypass(false, "dns.google", false)
+                        && !NetPolicy.shouldBlockDohBypass(true, "dns.google", true));
+        check("v3.1: navegador intercepta subrecurso DoH, no página principal",
+                NetPolicy.shouldBlockBrowserRequest(
+                        "https://dns.google/dns-query", false, true)
+                        && !NetPolicy.shouldBlockBrowserRequest(
+                                "https://dns.google/", true, true));
+
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
     }
