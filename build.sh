@@ -37,8 +37,8 @@ echo "== aapt2 link =="
   -A assets \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 14 \
-  --version-name 2.6.1 \
+  --version-code 15 \
+  --version-name 2.7 \
   --java build/gen \
   build/compiled/res.zip
 

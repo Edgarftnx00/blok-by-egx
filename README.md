@@ -8,7 +8,7 @@ VPN local que solo filtra consultas DNS. Ligera (menos de 1 MB), sin
 cuentas, sin suscripción, sin pagos y sin enviar tu tráfico a ningún
 servidor.
 
-**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.6.1
+**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.7
 
 ## La historia del proyecto
 
@@ -197,6 +197,19 @@ blocked 126 of 130 checks (97%), the ceiling for DNS-only blocking. It
 cannot remove YouTube/Instagram ads, and Android's private DNS or in-app
 encrypted DNS can bypass the filter. Build with JDK 17 + Android SDK 34 via
 `./build.sh` (no Gradle). MIT licensed.
+
+## Novedades v2.7 (complementos propios del navegador)
+
+Nueva sección **Complementos de NavBLOK** en el navegador: poderes
+extra hechos en la app, gratis, sin tienda y sin extensiones de
+Chrome. Modo oscuro en páginas (reversible), quitar huecos de
+anuncios bloqueados, velocidad de video 1x/1.5x/2x, traducir la
+página a español con el traductor web público de Google (la dirección
+se manda a ese traductor; páginas con sesión pueden no traducirse) y
+lector limpio que muestra solo el texto del artículo en negro/dorado.
+Los interruptores se guardan y se aplican al cargar cada página.
+Scripts propios fijos, sin código remoto arbitrario. Tests de lógica:
+100.
 
 ## Novedades v2.6.1 (nuevo nombre: NavBLOK)
 
