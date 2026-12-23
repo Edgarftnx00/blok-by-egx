@@ -328,6 +328,32 @@ public class LogicTest {
         check("v3: JSON roto no crashea",
                 V3Policy.releaseTag("{roto") == null
                         && V3Policy.releaseApkUrl(null) == null);
+        // --- v3.3: botón de actualización visible y estados ---
+        check("v3.3: con APK hay botón Descargar e instalar",
+                V3Policy.updateUiState("v3.2", "3.1",
+                        "https://github.com/Edgarftnx00/navblok/releases/"
+                                + "download/v3.2/NavBLOK.apk") == 1);
+        check("v3.3: sin APK se abre página de descarga",
+                V3Policy.updateUiState("v3.2", "3.1", "") == 2
+                        && V3Policy.updateUiState("v3.2", "3.1",
+                                "https://malo.com/x.apk") == 2);
+        check("v3.3: misma versión no muestra botón",
+                V3Policy.updateUiState("v3.3", "3.3",
+                        "https://github.com/x/NavBLOK.apk") == 0
+                        && V3Policy.updateUiState(null, "3.3", null) == 0);
+        check("v3.3: URL del release solo con tag válido",
+                "https://github.com/Edgarftnx00/navblok/releases/tag/v3.2"
+                        .equals(V3Policy.releasePageUrl("v3.2"))
+                        && V3Policy.releasePageUrl("basura") == null
+                        && V3Policy.releasePageUrl(null) == null);
+        check("v3.3: progreso de descarga",
+                V3Policy.downloadPercent(0, 1000) == 0
+                        && V3Policy.downloadPercent(500, 1000) == 50
+                        && V3Policy.downloadPercent(2000, 1000) == 100
+                        && V3Policy.downloadPercent(10, 0) == -1);
+        check("v3.3: 3.2 ya no avisa en 3.3 (sin aviso eterno)",
+                !V3Policy.isNewer("v3.2", "3.3")
+                        && V3Policy.isNewer("v3.4", "3.3"));
         check("v3: revisión automática máximo 1 vez al día",
                 V3Policy.updateCheckDue(0, 1000)
                         && !V3Policy.updateCheckDue(1000, 1000 + 3600000)
@@ -502,6 +528,60 @@ public class LogicTest {
                         && !NetPolicy.shouldRebuildTunnel(true, 2, 2)
                         && NetPolicy.restoreAction(NetPolicy.DESIRED_PAUSED,
                                 9000, 1000) == NetPolicy.DESIRED_PAUSED);
+
+
+        // --- v3.4: aprendizaje local seguro ---
+        check("v3.4: subdominio obvio es fuerte",
+                LearnPolicy.score("adserver.ejemplo-ads.com") == 2
+                        && LearnPolicy.score("popunder.red-rara.net") == 2);
+        check("v3.4: analytics repetido es candidato, no auto",
+                LearnPolicy.isCandidate("analytics.sitio.com", 3)
+                        && !LearnPolicy.shouldAutoBlock("analytics.sitio.com", 99));
+        check("v3.4: auto solo obvio y 5+ veces",
+                LearnPolicy.shouldAutoBlock("adserver.red-rara.com", 5)
+                        && !LearnPolicy.shouldAutoBlock("adserver.red-rara.com", 4));
+        check("v3.4: nunca raíces ni servicios conocidos",
+                LearnPolicy.score("ejemplo.com") == 0
+                        && LearnPolicy.score("ads.google.com") == 0
+                        && LearnPolicy.score("metrics.data.hicloud.com") == 0
+                        && LearnPolicy.score("analytics.spotify.com") == 0
+                        && LearnPolicy.score("tracking.bbva.mx") == 0
+                        && LearnPolicy.score("ads.whatsapp.net") == 0
+                        && LearnPolicy.score("banner.gob.mx") == 0
+                        && LearnPolicy.score("click.mercadolibre.com.mx") == 0);
+        check("v3.4: dominio normal no es candidato",
+                LearnPolicy.score("www.noticias.com.mx") == 0
+                        && LearnPolicy.score("api.clima.com") == 0
+                        && LearnPolicy.score("correo.universidad.edu.mx") == 0);
+        check("v3.4: lista externa no tumba raíces protegidas",
+                LearnPolicy.breaksProtectedRoot("google.com")
+                        && LearnPolicy.breaksProtectedRoot("com.mx")
+                        && LearnPolicy.breaksProtectedRoot("bbva.mx")
+                        && !LearnPolicy.breaksProtectedRoot("ads.doubleclick.net")
+                        && !LearnPolicy.breaksProtectedRoot("metrics.data.hicloud.com"));
+        check("v3.4: falsos positivos amplios protegidos",
+                !LearnPolicy.breaksProtectedRoot("telemetry.ejemplo.com")
+                        && V3Policy.isProtectedDomain("open.spotify.com")
+                        && V3Policy.isProtectedDomain("www.youtube.com")
+                        && V3Policy.isProtectedDomain("web.whatsapp.com")
+                        && V3Policy.isProtectedDomain("www.banorte.com")
+                        && V3Policy.isProtectedDomain("www.gob.mx")
+                        && V3Policy.isProtectedDomain("www.honor.com"));
+
+
+        // --- v3.4 fail-open absoluto (reporte: sin internet otra vez) ---
+        check("v3.4: TCP al DNS falso se rechaza rápido, no cuelga",
+                NetPolicy.shouldRstTcp("10.0.0.1", 53, true)
+                        && NetPolicy.shouldRstTcp("10.0.0.1", 853, true)
+                        && NetPolicy.shouldRstTcp("fd00::1", 853, false));
+        check("v3.4: TCP normal jamás se corta",
+                !NetPolicy.shouldRstTcp("142.250.80.46", 443, true)
+                        && !NetPolicy.shouldRstTcp("142.250.80.46", 53, true)
+                        && !NetPolicy.shouldRstTcp("10.0.0.2", 443, true));
+        check("v3.4: salud DNS reconstruye y luego apaga limpio",
+                NetPolicy.dnsHealthAction(14, false) == 0
+                && NetPolicy.dnsHealthAction(15, false) == 1
+                && NetPolicy.dnsHealthAction(15, true) == 2);
 
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
