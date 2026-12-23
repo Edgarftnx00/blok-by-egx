@@ -40,14 +40,14 @@ Solo correr:
   inicio/favorito/pestañas/menú. La página ocupa casi toda la pantalla.
   Complementos, modo privado, favoritos, historial y borrar datos
   viven en el menú ⋮, sin botones gigantes.
-- **Anti-salto de navegadores**: la prueba de bloqueo salía 6% en Chrome
+- **Anti-salto de navegadores**: la prueba de bloqueo salía 6% en otro navegador
   porque su DNS seguro (DoH) se brincaba el filtro. Ahora NavBLOK
   frena solo los nombres de endpoints DoH conocidos (dns.google,
   cloudflare-dns.com, dns.quad9.net, doh.opendns.com, etc.) para que
   otros navegadores caigan al DNS filtrado. Interruptor en Ajustes →
   Servidor DNS, encendido por defecto; Google, Cloudflare y demás
   servicios raíz no se bloquean, y la lista blanca del usuario manda.
-  Chrome puede tardar unos segundos en caer; si sigue bajo, apaga su
+  Ese navegador puede tardar unos segundos en caer; si sigue bajo, apaga su
   DNS seguro o prueba en el navegador de NavBLOK.
 - La lista sigue cubriendo los 126 hosts de la prueba
   adblock.turtlecute.org (126/130, el techo con DNS; 4 son cosméticos/
