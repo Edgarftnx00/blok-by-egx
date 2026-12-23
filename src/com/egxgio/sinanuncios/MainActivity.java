@@ -1792,7 +1792,7 @@ public class MainActivity extends Activity {
         antiRow.setOrientation(LinearLayout.HORIZONTAL);
         antiRow.setGravity(Gravity.CENTER_VERTICAL);
         antiRow.setPadding(0, dp(10), 0, 0);
-        TextView antiLabel = text("🛡  Anti-salto de Chrome", 16, Color.WHITE, true);
+        TextView antiLabel = text("🛡  Anti-salto de navegadores", 16, Color.WHITE, true);
         antiRow.addView(antiLabel, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         Switch antiSwitch = new Switch(this);
@@ -1800,18 +1800,26 @@ public class MainActivity extends Activity {
         antiSwitch.setChecked(Prefs.antiBypassOn(this));
         antiSwitch.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setAntiBypassOn(this, checked);
+            if (AdBlockVpnService.running) {
+                sendServiceAction(AdBlockVpnService.ACTION_RESTART);
+            }
             Toast.makeText(this, checked
-                    ? "Anti-salto encendido: Chrome ya no se brinca el filtro"
+                    ? "Anti-salto encendido: el navegador ya no se brinca el filtro"
                     : "Anti-salto apagado", Toast.LENGTH_LONG).show();
         });
         antiRow.addView(antiSwitch);
         dnsCard.addView(antiRow);
-        dnsCard.addView(hint("Chrome y Brave con DNS seguro se brincaban el "
-                + "bloqueo (la prueba salía 6%). Esto frena solo los nombres "
-                + "de ese DNS cifrado para que caigan al filtro de NavBLOK. "
-                + "Google, Cloudflare y demás sitios no se bloquean. Chrome "
-                + "puede tardar unos segundos en caer; si sigue bajo, apaga "
-                + "su DNS seguro o prueba en el navegador de NavBLOK."));
+        dnsCard.addView(hint("Algunos navegadores con DNS seguro se "
+                + "brincaban el bloqueo. Esto frena solo los nombres e IPs "
+                + "de ese DNS cifrado para que caigan al filtro de NavBLOK, "
+                + "sin tocar tu internet normal. Si una prueba sigue baja: "
+                + "en tu navegador abre Ajustes → Privacidad y seguridad → "
+                + "Usar DNS seguro → Desactivado, cierra y abre el navegador "
+                + "y repite la prueba. También prueba en el navegador de "
+                + "NavBLOK, donde el escudo cuenta los bloqueados."));
+        Button browserSettings = goldButton("Abrir ajustes de red");
+        browserSettings.setOnClickListener(v -> openVpnOrNetworkSettings());
+        dnsCard.addView(browserSettings);
         root.addView(dnsCard);
 
         // Navegador: buscador, anti-rastreo y borrado de datos
@@ -2260,15 +2268,30 @@ public class MainActivity extends Activity {
     }
 
     private String listInfo() {
+        BlockList.get().load(this);
         int count = BlockList.get().size();
-        if (count == 0) count = Prefs.listDomainCount(this);
         long when = Prefs.lastListUpdate(this);
         String fecha = when == 0
                 ? "Todavía no se actualiza en línea"
                 : "Actualizada el " + new SimpleDateFormat(
-                        "dd MMM yyyy", new Locale("es", "MX")).format(new Date(when));
-        return String.format(Locale.US, "%,d", count)
-                + " sitios de anuncios en la lista\n" + fecha;
+                        "dd MMM yyyy HH:mm", new Locale("es", "MX")).format(new Date(when));
+        String mode = "";
+        try {
+            mode = Settings.Global.getString(getContentResolver(), "private_dns_mode");
+        } catch (Exception ignored) {}
+        String dnsPrivado = "hostname".equals(mode) ? "servidor especificado (se salta el filtro)"
+                : "off".equals(mode) ? "desactivado" : "automático";
+        Set<String> excl = Prefs.excludedApps(this);
+        return "Diagnóstico\n"
+                + String.format(Locale.US, "%,d", count)
+                + " sitios en la lista activa (" + BlockList.get().source() + ")\n"
+                + String.format(Locale.US, "%,d", BlockList.get().securitySize())
+                + " sitios de seguridad\n" + fecha + "\n"
+                + "DNS privado: " + dnsPrivado + "\n"
+                + "Apps excluidas: " + excl.size()
+                + (excl.isEmpty() ? "" : " " + excl) + "\n"
+                + "Anti-salto: " + (Prefs.antiBypassOn(this) ? "encendido" : "apagado")
+                + " · DNS cifrado: " + (Prefs.dohOn(this) ? "encendido" : "apagado");
     }
 
     private void refresh() {

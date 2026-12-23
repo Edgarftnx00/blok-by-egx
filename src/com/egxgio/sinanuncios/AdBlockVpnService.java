@@ -324,6 +324,12 @@ public class AdBlockVpnService extends VpnService {
         for (String ip : KNOWN_DNS_V4) {
             try { builder.addRoute(ip, 32); } catch (Exception ignored) {}
         }
+        // Anti-salto v2: rutear solo IPs DoH conocidas para cortar su 443.
+        if (Prefs.antiBypassOn(this)) {
+            for (String ip : NetPolicy.DOH_IPS_V4) {
+                try { builder.addRoute(ip, 32); } catch (Exception ignored) {}
+            }
+        }
         // IPv6: equivalente, para que el DNS v6 no se escape.
         try {
             builder.addAddress("fd00::2", 128);
@@ -331,6 +337,11 @@ public class AdBlockVpnService extends VpnService {
             builder.addRoute("fd00::1", 128);
             for (String ip : KNOWN_DNS_V6) {
                 try { builder.addRoute(ip, 128); } catch (Exception ignored) {}
+            }
+            if (Prefs.antiBypassOn(this)) {
+                for (String ip : NetPolicy.DOH_IPS_V6) {
+                    try { builder.addRoute(ip, 128); } catch (Exception ignored) {}
+                }
             }
         } catch (Exception ignored) {
         }
@@ -465,7 +476,13 @@ public class AdBlockVpnService extends VpnService {
         int ihl = (p[0] & 0xF) * 4;
         if (ihl < 20 || p.length < ihl + 8) return;
         int proto = p[9] & 0xFF;
-        if (proto == 6) { handleTcpRst4(p, ihl); return; }
+        if (proto == 6) {
+            if (p.length >= ihl + 4 && NetPolicy.shouldRstTcp(
+                    ipv4String(p, 16), u16(p, ihl + 2), Prefs.antiBypassOn(this))) {
+                handleTcpRst4(p, ihl);
+            }
+            return;
+        }
         if (proto != 17) return; // solo UDP
         int totalLen = u16(p, 2);
         if (totalLen > p.length) totalLen = p.length;
@@ -490,7 +507,13 @@ public class AdBlockVpnService extends VpnService {
     private void handleIpv6(byte[] p) {
         if (p.length < 48) return;
         int nh = p[6] & 0xFF;
-        if (nh == 6) { handleTcpRst6(p); return; }
+        if (nh == 6) {
+            if (p.length >= 44 && NetPolicy.shouldRstTcp(
+                    ipv6String(p, 24), u16(p, 42), Prefs.antiBypassOn(this))) {
+                handleTcpRst6(p);
+            }
+            return;
+        }
         if (nh != 17) return; // next header UDP (sin extensiones)
         int payloadLen = u16(p, 4);
         int totalLen = Math.min(p.length, 40 + payloadLen);
@@ -746,6 +769,22 @@ public class AdBlockVpnService extends VpnService {
         }
         while ((sum >> 16) != 0) sum = (sum & 0xFFFF) + (sum >> 16);
         return (int) (~sum & 0xFFFF);
+    }
+
+    private static String ipv4String(byte[] p, int off) {
+        return (p[off] & 0xFF) + "." + (p[off + 1] & 0xFF) + "."
+                + (p[off + 2] & 0xFF) + "." + (p[off + 3] & 0xFF);
+    }
+
+    private static String ipv6String(byte[] p, int off) {
+        try {
+            byte[] ip = new byte[16];
+            System.arraycopy(p, off, ip, 0, 16);
+            return InetAddress.getByAddress(ip).getHostAddress()
+                    .toLowerCase(java.util.Locale.US);
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private void writeTun(byte[] packet) {

@@ -29,6 +29,7 @@ public final class BlockList {
     private volatile boolean antiBypassEnabled = true;
     private volatile Set<String> userWhitelist = Collections.emptySet();
     private volatile boolean loaded = false;
+    private volatile String source = "embebida";
 
     // Dominios que nunca se bloquean (conectividad del sistema).
     private static final Set<String> WHITELIST = new HashSet<>();
@@ -49,9 +50,7 @@ public final class BlockList {
         reloadWhitelist(ctx);
         loadSecurity(ctx);
         if (loaded && !domains.isEmpty()) return;
-        Set<String> set = readUpdated(ctx);
-        if (set.size() < 1000) set = readAsset(ctx, "blocklist.txt");
-        domains = set;
+        domains = loadMerged(ctx);
         loaded = true;
     }
 
@@ -68,11 +67,32 @@ public final class BlockList {
 
     /** Recarga tras actualizar listas en línea. */
     public synchronized void reload(Context ctx) {
-        Set<String> set = readUpdated(ctx);
-        if (set.size() >= 1000) domains = set;
+        domains = loadMerged(ctx);
         loadSecurity(ctx);
         loaded = true;
     }
+
+    /**
+     * Regresión 97% -> 15%: una lista actualizada chica/corrupta jamás
+     * debe reemplazar la embebida que ya daba 97%. La activa es la unión
+     * embebida + actualizada útil + suplementaria, nunca menor.
+     */
+    private Set<String> loadMerged(Context ctx) {
+        Set<String> embedded = readAsset(ctx, "blocklist.txt");
+        Set<String> updated = readUpdated(ctx);
+        Set<String> merged = new HashSet<>(embedded);
+        merged.addAll(readAsset(ctx, "extra-blocklist.txt"));
+        if (NetPolicy.updatedListUsable(updated.size(), embedded.size())) {
+            merged.addAll(updated);
+            source = "embebida + actualizada";
+        } else {
+            source = updated.isEmpty() ? "embebida"
+                    : "embebida (actualizada descartada por chica)";
+        }
+        return merged;
+    }
+
+    public String source() { return source; }
 
     public static void reloadWhitelist(Context ctx) {
         INSTANCE.userWhitelist = Prefs.whitelist(ctx);

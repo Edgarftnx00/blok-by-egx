@@ -70,10 +70,10 @@ final class NetPolicy {
         return serverName != null && !serverName.trim().isEmpty();
     }
 
-    // ---------- Anti-salto DoH (Chrome DNS seguro) ----------
-    // Chrome/Brave con "DNS seguro" en automático pueden resolver por
-    // DNS-over-HTTPS contra estos nombres y saltarse el filtro local
-    // (la prueba de Edgar salió 6% en Chrome). Bloquear SOLO el nombre
+    // ---------- Anti-salto DoH de navegadores ----------
+    // Un navegador con "DNS seguro" en automático puede resolver por
+    // DNS-over-HTTPS contra estos nombres y saltarse el filtro local.
+    // Bloquear SOLO el nombre
     // del endpoint DoH hace que el navegador caiga al DNS del sistema,
     // que sí pasa por NavBLOK. No se bloquean los servicios raíz:
     // google.com, cloudflare.com, quad9.net u opendns.com siguen vivos.
@@ -106,6 +106,77 @@ final class NetPolicy {
     static boolean shouldBlockDohBypass(boolean enabled, String domain,
                                         boolean userWhitelisted) {
         return enabled && !userWhitelisted && isDohDomain(domain);
+    }
+
+    // Anti-salto v2 por IP: un navegador puede llegar al DoH por IP en
+    // caché sin preguntar el nombre. Solo IPs públicas y estables de
+    // servicios DNS conocidos; el túnel rutea únicamente estas /32 y
+    // /128 y corta TCP/UDP 443 hacia ellas. Nunca tráfico general y
+    // nunca el DNS 53 protegido que usa NavBLOK para reenviar.
+    static final String[] DOH_IPS_V4 = {
+            "8.8.8.8", "8.8.4.4",                 // Google
+            "1.1.1.1", "1.0.0.1",                 // Cloudflare
+            "9.9.9.9", "149.112.112.112", "9.9.9.10", // Quad9
+            "208.67.222.222", "208.67.220.220",   // OpenDNS
+            "45.90.28.0", "45.90.30.0",           // NextDNS anycast
+            "94.140.14.14", "94.140.15.15",       // AdGuard
+            "185.228.168.9", "185.228.169.9",     // CleanBrowsing
+            "194.242.2.2",                        // Mullvad
+            "76.76.2.0", "76.76.10.0",            // Control D
+            "223.5.5.5", "223.6.6.6",             // AliDNS
+            "185.222.222.222", "45.11.45.11",     // DNS.SB
+            "1.12.12.12", "120.53.53.53"};        // Tencent
+    static final String[] DOH_IPS_V6 = {
+            "2001:4860:4860::8888", "2001:4860:4860::8844",
+            "2606:4700:4700::1111", "2606:4700:4700::1001",
+            "2620:fe::fe", "2620:fe::9",
+            "2620:119:35::35", "2620:119:53::53",
+            "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"};
+
+    static boolean isDohIp(String ip) {
+        if (ip == null) return false;
+        String v = ip.trim().toLowerCase(java.util.Locale.US);
+        for (String x : DOH_IPS_V4) if (x.equals(v)) return true;
+        for (String x : DOH_IPS_V6) if (expandV6(x).equals(expandV6(v))) return true;
+        return false;
+    }
+
+    static String expandV6(String ip) {
+        if (ip == null || !ip.contains(":")) return ip == null ? "" : ip;
+        String[] halves = ip.split("::", -1);
+        java.util.List<String> groups = new java.util.ArrayList<>();
+        if (halves.length == 2) {
+            String[] left = halves[0].isEmpty() ? new String[0] : halves[0].split(":");
+            String[] right = halves[1].isEmpty() ? new String[0] : halves[1].split(":");
+            for (String g : left) groups.add(g);
+            for (int i = groups.size() + right.length; i < 8; i++) groups.add("0");
+            for (String g : right) groups.add(g);
+        } else {
+            for (String g : ip.split(":")) groups.add(g);
+        }
+        StringBuilder out = new StringBuilder();
+        for (String g : groups) {
+            if (out.length() > 0) out.append(':');
+            try { out.append(Integer.toHexString(Integer.parseInt(g, 16))); }
+            catch (Exception e) { out.append(g); }
+        }
+        return out.toString();
+    }
+
+    /** RST solo: DNS-TCP 53 a DNS conocido, o HTTPS 443 a IP DoH con anti-salto. */
+    static boolean shouldRstTcp(String dstIp, int dstPort, boolean antiBypass) {
+        if (dstPort == 53) return isDohIp(dstIp);
+        return antiBypass && dstPort == 443 && isDohIp(dstIp);
+    }
+
+    /** Descartar QUIC/DoH UDP 443 solo hacia IP DoH conocida. */
+    static boolean shouldDropUdp443(String dstIp, int dstPort, boolean antiBypass) {
+        return antiBypass && dstPort == 443 && isDohIp(dstIp);
+    }
+
+    /** La lista activa nunca debe quedar por debajo de la embebida buena. */
+    static boolean updatedListUsable(int updatedSize, int embeddedSize) {
+        return updatedSize >= 50000 && updatedSize >= embeddedSize / 2;
     }
 
     // ---------- Navegador integrado (gratuito, sin pagos) ----------
