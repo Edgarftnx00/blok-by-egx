@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="12dp"
+    android:background="#161616">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="BLOK by EGX"
+        android:textColor="#D4AF37"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_estado"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Apagado"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/widget_contador"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Hoy: 0 bloqueados"
+        android:textColor="#BDBDBD"
+        android:textSize="12sp" />
+</LinearLayout>
