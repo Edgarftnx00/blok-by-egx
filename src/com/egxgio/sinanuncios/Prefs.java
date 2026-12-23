@@ -95,6 +95,90 @@ public final class Prefs {
         BlockList.reloadWhitelist(ctx);
     }
 
+    // ---- Bloqueo completo: listas grandes en línea (encendido) ----
+    public static boolean fullBlockOn(Context ctx) {
+        return p(ctx).getBoolean("full_block_on", true);
+    }
+    public static void setFullBlockOn(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("full_block_on", on).apply();
+    }
+
+    // ---- Aprendizaje local (encendido; todo queda en el teléfono) ----
+    public static boolean learnOn(Context ctx) {
+        return p(ctx).getBoolean("learn_on", true);
+    }
+    public static void setLearnOn(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("learn_on", on).apply();
+    }
+
+    /** Dominios aprendidos/auto-bloqueados o confirmados por el usuario. */
+    public static java.util.Set<String> learned(Context ctx) {
+        return new HashSet<>(p(ctx).getStringSet("learned", new HashSet<>()));
+    }
+    public static void addLearned(Context ctx, String domain) {
+        String d = normalize(domain); if (d == null) return;
+        java.util.Set<String> s = learned(ctx); s.add(d);
+        p(ctx).edit().putStringSet("learned", s).apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+    public static void removeLearned(Context ctx, String domain) {
+        java.util.Set<String> s = learned(ctx); s.remove(domain);
+        p(ctx).edit().putStringSet("learned", s).apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+    public static void clearLearned(Context ctx) {
+        p(ctx).edit().remove("learned").remove("candidates").apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+    /** Candidatos descartados por el usuario ("Permitir"): no reaparecen. */
+    public static java.util.Set<String> dismissed(Context ctx) {
+        return new HashSet<>(p(ctx).getStringSet("dismissed", new HashSet<>()));
+    }
+    public static void dismissCandidate(Context ctx, String domain) {
+        java.util.Set<String> s = dismissed(ctx); s.add(domain);
+        p(ctx).edit().putStringSet("dismissed", s).apply();
+    }
+    /** Conteo de candidatos "dominio=veces" separados por coma, tope 200. */
+    public static java.util.Map<String,Integer> candidates(Context ctx) {
+        java.util.Map<String,Integer> m = new java.util.HashMap<>();
+        String raw = p(ctx).getString("candidates", "");
+        for (String e : raw.split(",")) {
+            int i = e.lastIndexOf('=');
+            if (i > 0) try { m.put(e.substring(0,i), Integer.parseInt(e.substring(i+1))); }
+            catch (Exception ignored) {}
+        }
+        return m;
+    }
+    /** Observa un dominio permitido; auto-bloquea solo lo obvio repetido. */
+    public static void observeAllowed(Context ctx, String domain) {
+        if (!learnOn(ctx) || domain == null) return;
+        if (LearnPolicy.score(domain) == 0) return;
+        String d = domain.toLowerCase(java.util.Locale.US);
+        if (learned(ctx).contains(d) || dismissed(ctx).contains(d)) return;
+        java.util.Map<String,Integer> m = candidates(ctx);
+        int seen = m.containsKey(d) ? m.get(d) + 1 : 1;
+        if (LearnPolicy.shouldAutoBlock(d, seen)) {
+            m.remove(d); saveCandidates(ctx, m); addLearned(ctx, d); return;
+        }
+        if (m.size() >= 200 && !m.containsKey(d)) return;
+        m.put(d, Math.min(seen, 999));
+        // No escribir en disco en cada consulta (batería): solo al
+        // cruzar umbrales o cada 10 repeticiones.
+        if (seen <= 5 || seen % 10 == 0) saveCandidates(ctx, m);
+    }
+    private static void saveCandidates(Context ctx, java.util.Map<String,Integer> m) {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String,Integer> e : m.entrySet()) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(e.getKey()).append('=').append(e.getValue());
+        }
+        p(ctx).edit().putString("candidates", sb.toString()).apply();
+    }
+    public static void forgetCandidate(Context ctx, String domain) {
+        java.util.Map<String,Integer> m = candidates(ctx); m.remove(domain);
+        saveCandidates(ctx, m);
+    }
+
     // ---- DNS cifrado DoH (apagado por defecto: lo nuevo no arriesga internet) ----
     public static boolean dohOn(Context ctx) {
         return p(ctx).getBoolean("doh_on", false);

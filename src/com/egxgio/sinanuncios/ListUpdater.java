@@ -24,6 +24,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ListUpdater {
     private static final String URL_OISD = "https://small.oisd.nl/domainswild";
+    // Bloqueo completo (v3.4): listas públicas grandes, descarga directa
+    // del proyecto de cada una en el teléfono del usuario.
+    private static final String URL_OISD_BIG = "https://big.oisd.nl/domainswild";
+    private static final String URL_HAGEZI =
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.txt";
+    private static final String URL_ADGUARD =
+            "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt";
     private static final String URL_STEVENBLACK =
             "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
     // Anti-phishing (Phishing Army) y anti-minería (NoCoin), gratis.
@@ -85,10 +92,21 @@ public final class ListUpdater {
         Set<String> domains = new HashSet<>();
         // Si una fuente falla, la otra basta: no tumbar toda la actualización.
         int sourcesOk = 0;
-        try { domains.addAll(downloadOisd()); sourcesOk++; } catch (Exception ignored) {}
+        boolean full = Prefs.fullBlockOn(ctx);
+        if (full) {
+            try { domains.addAll(downloadWildcard(URL_OISD_BIG)); sourcesOk++; } catch (Exception ignored) {}
+            try { domains.addAll(downloadWildcard(URL_HAGEZI)); sourcesOk++; } catch (Exception ignored) {}
+            try { domains.addAll(downloadAdguard()); sourcesOk++; } catch (Exception ignored) {}
+        } else {
+            try { domains.addAll(downloadWildcard(URL_OISD)); sourcesOk++; } catch (Exception ignored) {}
+        }
         try { domains.addAll(downloadStevenBlack()); sourcesOk++; } catch (Exception ignored) {}
         if (sourcesOk == 0) throw new Exception("sin fuentes disponibles");
         domains.addAll(BlockList.readAsset(ctx, "extra-blocklist.txt"));
+        domains.addAll(BlockList.readAsset(ctx, "navblok-blocklist.txt"));
+        // Ninguna lista externa puede tumbar bancos/redes/gobierno:
+        // fuera entradas que sean raíz protegida o padre de una.
+        domains.removeIf(LearnPolicy::breaksProtectedRoot);
         // Umbral alto: una descarga truncada/corrupta no debe reemplazar
         // la lista buena (114k) por una mucho menor.
         if (domains.size() < 50000) {
@@ -188,7 +206,7 @@ public final class ListUpdater {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NavBLOK/3.1 (Android)");
+        conn.setRequestProperty("User-Agent", "NavBLOK/3.4 (Android)");
         if (conn.getResponseCode() != 200) {
             throw new Exception("HTTP " + conn.getResponseCode() + " en " + url);
         }
@@ -196,10 +214,10 @@ public final class ListUpdater {
                 conn.getInputStream(), StandardCharsets.UTF_8));
     }
 
-    /** OISD domainswild: líneas "*.dominio". */
-    static Set<String> downloadOisd() throws Exception {
+    /** Wildcard "*.dominio" (OISD small/big, HaGeZi Pro). */
+    static Set<String> downloadWildcard(String url) throws Exception {
         Set<String> out = new HashSet<>();
-        try (BufferedReader br = open(URL_OISD)) {
+        try (BufferedReader br = open(url)) {
             String line;
             while ((line = br.readLine()) != null) {
                 line = line.trim().toLowerCase(Locale.ROOT);
@@ -226,6 +244,23 @@ public final class ListUpdater {
                     String d = Prefs.normalize(parts[1]);
                     if (d != null && !d.equals("localhost")) out.add(d);
                 }
+            }
+        }
+        return out;
+    }
+
+    /** AdGuard DNS filter: reglas "||dominio^" (solo dominios). */
+    static Set<String> downloadAdguard() throws Exception {
+        Set<String> out = new HashSet<>();
+        try (BufferedReader br = open(URL_ADGUARD)) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                line = line.trim().toLowerCase(Locale.ROOT);
+                if (!line.startsWith("||")) continue;
+                int cut = line.indexOf('^');
+                if (cut < 3) continue;
+                String d = Prefs.normalize(line.substring(2, cut));
+                if (d != null && d.contains(".")) out.add(d);
             }
         }
         return out;

@@ -28,6 +28,7 @@ public final class BlockList {
     private volatile boolean securityEnabled = true;
     private volatile boolean antiBypassEnabled = true;
     private volatile Set<String> userWhitelist = Collections.emptySet();
+    private volatile Set<String> learned = Collections.emptySet();
     private volatile boolean loaded = false;
     private volatile String source = "embebida";
 
@@ -61,6 +62,8 @@ public final class BlockList {
         securityDomains = set;
     }
 
+    public int learnedSize() { return learned.size(); }
+
     public int securitySize() {
         return securityDomains.size();
     }
@@ -82,6 +85,7 @@ public final class BlockList {
         Set<String> updated = readUpdated(ctx);
         Set<String> merged = new HashSet<>(embedded);
         merged.addAll(readAsset(ctx, "extra-blocklist.txt"));
+        merged.addAll(readAsset(ctx, "navblok-blocklist.txt"));
         if (NetPolicy.updatedListUsable(updated.size(), embedded.size())) {
             merged.addAll(updated);
             source = "embebida + actualizada";
@@ -98,6 +102,7 @@ public final class BlockList {
         INSTANCE.userWhitelist = Prefs.whitelist(ctx);
         INSTANCE.securityEnabled = Prefs.securityOn(ctx);
         INSTANCE.antiBypassEnabled = Prefs.antiBypassOn(ctx);
+        INSTANCE.learned = Prefs.learned(ctx);
     }
 
     private Set<String> readUpdated(Context ctx) {
@@ -150,6 +155,7 @@ public final class BlockList {
         if (NetPolicy.shouldBlockDohBypass(antiBypassEnabled, d, userOk)) return true;
         if (matchesSuffix(d, WHITELIST) || userOk) return false;
         if (matchesSuffix(d, set)) return true;
+        if (!V3Policy.isProtectedDomain(d) && matchesSuffix(d, learned)) return true;
         return V3Policy.shouldBlockSecurity(securityEnabled, d,
                 matchesSuffix(d, securityDomains));
     }

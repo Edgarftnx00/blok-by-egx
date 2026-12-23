@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * avisa y el usuario decide descargar e instalar.
  */
 public final class AppUpdater {
-    static final String CURRENT_VERSION = "3.1";
+    static final String CURRENT_VERSION = "3.4";
     private static final String API_URL =
             "https://api.github.com/repos/Edgarftnx00/navblok/releases/latest";
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
@@ -26,6 +26,16 @@ public final class AppUpdater {
     }
 
     private AppUpdater() {}
+
+    /** Versión real instalada (versionName), nunca una constante vieja. */
+    public static String currentVersion(Context ctx) {
+        try {
+            String v = ctx.getPackageManager()
+                    .getPackageInfo(ctx.getPackageName(), 0).versionName;
+            if (v != null && !v.trim().isEmpty()) return v.trim();
+        } catch (Exception ignored) {}
+        return CURRENT_VERSION;
+    }
 
     /** Revisión en segundo plano; callback en hilo de trabajo. */
     public static void checkAsync(final Context ctx, final Callback cb) {
@@ -62,7 +72,7 @@ public final class AppUpdater {
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(15000);
         conn.setRequestProperty("Accept", "application/vnd.github+json");
-        conn.setRequestProperty("User-Agent", "NavBLOK/3.1 (Android)");
+        conn.setRequestProperty("User-Agent", "NavBLOK/3.4 (Android)");
         if (conn.getResponseCode() != 200) {
             throw new Exception("HTTP " + conn.getResponseCode());
         }

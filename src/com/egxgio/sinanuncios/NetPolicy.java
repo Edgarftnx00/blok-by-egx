@@ -165,8 +165,18 @@ final class NetPolicy {
 
     /** RST solo: DNS-TCP 53 a DNS conocido, o HTTPS 443 a IP DoH con anti-salto. */
     static boolean shouldRstTcp(String dstIp, int dstPort, boolean antiBypass) {
-        if (dstPort == 53) return isDohIp(dstIp);
+        // DNS falso de NavBLOK: cualquier TCP (53/853) se rechaza rápido
+        // para que el sistema caiga a DNS normal en el túnel, sin colgar.
+        if ("10.0.0.1".equals(dstIp) || "fd00::1".equalsIgnoreCase(dstIp)) return true;
+        if (dstPort == 53 || dstPort == 853) return isDohIp(dstIp);
         return antiBypass && dstPort == 443 && isDohIp(dstIp);
+    }
+
+    /** Salud DNS: fallas seguidas reenviando con red supuestamente viva.
+     *  0 = seguir, 1 = reconstruir túnel, 2 = apagar limpio (fail-open). */
+    static int dnsHealthAction(int consecutiveFailures, boolean alreadyRebuilt) {
+        if (consecutiveFailures < 15) return 0;
+        return alreadyRebuilt ? 2 : 1;
     }
 
     /** Descartar QUIC/DoH UDP 443 solo hacia IP DoH conocida. */

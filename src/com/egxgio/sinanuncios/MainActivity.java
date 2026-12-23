@@ -86,6 +86,14 @@ public class MainActivity extends Activity {
     private LinearLayout updateCard;
     private TextView updateText;
     private Button updateAppButton;
+    private Button updateReleaseButton;
+    private ProgressBar updateProgress;
+    private TextView settingsUpdateText;
+    private Button settingsUpdateButton;
+    private Button settingsReleaseButton;
+    private ProgressBar settingsUpdateProgress;
+    private boolean updateDownloading = false;
+    private boolean pendingUpdateAfterPermission = false;
     private String currentPageTitle = "";
     private LinearLayout batteryCard;
     private TextView batteryHint;
@@ -94,12 +102,10 @@ public class MainActivity extends Activity {
     private ScrollView mainScroll;
     private LinearLayout homeSection;
     private LinearLayout browserSection;
-    private LinearLayout downloadSection;
     private LinearLayout logSection;
     private LinearLayout settingsSection;
     private Button tabHome;
     private Button tabBrowser;
-    private Button tabDownload;
     private Button tabLog;
     private Button tabSettings;
     private WebView webView;
@@ -113,7 +119,6 @@ public class MainActivity extends Activity {
     private ProgressBar browserProgress;
     private int browserBlocked = 0;
     private boolean privateMode = false;
-    private EditText downloadInput;
     private int currentTab = 0;
 
     private TextView statToday;
@@ -126,6 +131,7 @@ public class MainActivity extends Activity {
     private TextView listInfoText;
     private Button updateButton;
     private LinearLayout whitelistBox;
+    private LinearLayout discoveredBox;
     private EditText whitelistInput;
     private LinearLayout dnsBox;
     private LinearLayout searchBox;
@@ -154,7 +160,6 @@ public class MainActivity extends Activity {
         }
         BlockList.get().load(this);
         setContentView(buildUi());
-        handleShareIntent(getIntent());
         UpdateJobService.schedule(this);
         if (V3Policy.updateCheckDue(Prefs.lastUpdateCheck(this),
                 System.currentTimeMillis())) {
@@ -172,7 +177,6 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleShareIntent(intent);
     }
 
     @Override
@@ -190,6 +194,13 @@ public class MainActivity extends Activity {
         lastUiState = "";
         handler.post(refresher);
         if (webView != null) webView.onResume();
+        refreshUpdateCard();
+        // Volvió de dar el permiso de instalar: sigue solo, un toque basta.
+        if (pendingUpdateAfterPermission && Build.VERSION.SDK_INT >= 26
+                && getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdateAfterPermission = false;
+            downloadAndInstallUpdate();
+        }
     }
 
     @Override
@@ -355,18 +366,16 @@ public class MainActivity extends Activity {
         header.addView(title);
         root.addView(header);
 
-        TextView subtitle = text("Navegador sin anuncios y descargador de videos, gratis",
+        TextView subtitle = text("Navegador sin anuncios y bloqueador para todo el teléfono, gratis",
                 14, GRAY_TEXT, false);
         subtitle.setGravity(Gravity.CENTER);
         subtitle.setPadding(0, dp(4), 0, 0);
         root.addView(subtitle);
 
         homeSection = buildHome();
-        downloadSection = buildDownload();
         logSection = buildLog();
         settingsSection = buildSettings();
         root.addView(homeSection);
-        root.addView(downloadSection);
         root.addView(logSection);
         root.addView(settingsSection);
 
@@ -385,12 +394,10 @@ public class MainActivity extends Activity {
         tabs.setPadding(dp(10), dp(8), dp(10), dp(10));
         tabHome = tabButton("⌂\nInicio", 0);
         tabBrowser = tabButton("🌐\nNavegador", 1);
-        tabDownload = tabButton("⬇\nDescargar", 2);
-        tabLog = tabButton("☰\nRegistro", 3);
-        tabSettings = tabButton("⚙\nAjustes", 4);
+        tabLog = tabButton("☰\nRegistro", 2);
+        tabSettings = tabButton("⚙\nAjustes", 3);
         tabs.addView(tabHome);
         tabs.addView(tabBrowser);
-        tabs.addView(tabDownload);
         tabs.addView(tabLog);
         tabs.addView(tabSettings);
         outer.addView(tabs);
@@ -461,15 +468,13 @@ public class MainActivity extends Activity {
         mainScroll.setVisibility(tab == 1 ? View.GONE : View.VISIBLE);
         browserSection.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
         homeSection.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
-        downloadSection.setVisibility(tab == 2 ? View.VISIBLE : View.GONE);
-        logSection.setVisibility(tab == 3 ? View.VISIBLE : View.GONE);
-        settingsSection.setVisibility(tab == 4 ? View.VISIBLE : View.GONE);
+        logSection.setVisibility(tab == 2 ? View.VISIBLE : View.GONE);
+        settingsSection.setVisibility(tab == 3 ? View.VISIBLE : View.GONE);
         styleTab(tabHome, tab == 0);
         styleTab(tabBrowser, tab == 1);
-        styleTab(tabDownload, tab == 2);
-        styleTab(tabLog, tab == 3);
-        styleTab(tabSettings, tab == 4);
-        if (tab == 4 && !appsLoaded) loadApps();
+        styleTab(tabLog, tab == 2);
+        styleTab(tabSettings, tab == 3);
+        if (tab == 3 && !appsLoaded) loadApps();
         lastUiState = "";
         refresh();
     }
@@ -545,6 +550,25 @@ public class MainActivity extends Activity {
         });
         root.addView(pauseButton);
 
+        // Novedad de la app ARRIBA del contador: botón visible sin buscar.
+        updateCard = card();
+        updateCard.setVisibility(View.GONE);
+        updateCard.addView(cardTitle("🚀", "Actualización disponible"));
+        updateText = hint("");
+        updateCard.addView(updateText);
+        updateAppButton = goldButton("⬇  Descargar e instalar");
+        updateAppButton.setOnClickListener(v -> downloadAndInstallUpdate());
+        updateCard.addView(updateAppButton);
+        updateProgress = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        updateProgress.setMax(100);
+        updateProgress.setVisibility(View.GONE);
+        updateCard.addView(updateProgress);
+        updateReleaseButton = goldButton("Ver en GitHub");
+        updateReleaseButton.setOnClickListener(v -> openReleasePage());
+        updateCard.addView(updateReleaseButton);
+        root.addView(updateCard);
+
         // Contador en tarjeta: número grande de hoy, total abajo.
         LinearLayout counterCard = card();
         LinearLayout.LayoutParams counterLp =
@@ -568,23 +592,12 @@ public class MainActivity extends Activity {
         counterCard.addView(totalText);
         root.addView(counterCard);
 
-        // Novedad de la app: solo aparece si GitHub trae versión nueva.
-        updateCard = card();
-        updateCard.setVisibility(View.GONE);
-        updateCard.addView(cardTitle("🚀", "Actualización disponible"));
-        updateText = hint("");
-        updateCard.addView(updateText);
-        updateAppButton = goldButton("Descargar e instalar");
-        updateAppButton.setOnClickListener(v -> downloadAndInstallUpdate());
-        updateCard.addView(updateAppButton);
-        root.addView(updateCard);
-
         // Accesos rápidos tipo tienda de apps.
         LinearLayout quick = new LinearLayout(this);
         quick.setOrientation(LinearLayout.HORIZONTAL);
         quick.setPadding(0, dp(14), 0, 0);
         String[][] quickItems = {{"🌐", "Navegador", "1"},
-                {"⬇", "Descargar", "2"}, {"🛡", "Seguridad", "4"}};
+                {"☰", "Registro", "2"}, {"🛡", "Seguridad", "3"}};
         for (String[] item : quickItems) {
             Button q = goldButton(item[0] + "\n" + item[1]);
             q.setTextSize(13);
@@ -1293,83 +1306,7 @@ public class MainActivity extends Activity {
     }
 
     /** Descarga si es archivo directo público; si no, avisa en simple. */
-    private void startDownload(String url) {
-        int decision = NetPolicy.downloadDecision(url);
-        if (decision == NetPolicy.DOWNLOAD_SOCIAL) {
-            Toast.makeText(this,
-                    "Ese enlace no deja descargar directo. "
-                    + "Pega el enlace directo del video.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (decision != NetPolicy.DOWNLOAD_DIRECT) {
-            Toast.makeText(this,
-                    "Ese enlace no es un video directo. "
-                    + "Pega un enlace que termine en .mp4 o .webm.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        String fileName = NetPolicy.directVideoFileName(url);
-        try {
-            android.app.DownloadManager dm =
-                    getSystemService(android.app.DownloadManager.class);
-            android.app.DownloadManager.Request req =
-                    new android.app.DownloadManager.Request(Uri.parse(url));
-            req.setTitle(fileName);
-            req.setMimeType(fileName.endsWith(".webm")
-                    ? "video/webm" : "video/mp4");
-            req.setNotificationVisibility(
-                    android.app.DownloadManager.Request
-                            .VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(
-                    android.os.Environment.DIRECTORY_DOWNLOADS, fileName);
-            if (dm == null) throw new IllegalStateException("sin gestor");
-            dm.enqueue(req);
-            Toast.makeText(this,
-                    "Descargando " + fileName + "… quedará en Descargas",
-                    Toast.LENGTH_LONG).show();
-        } catch (Exception ignored) {
-            Toast.makeText(this, "No se pudo descargar. Revisa el enlace.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
 
-    /**
-     * Compartir desde otra app: abre Descargar con el enlace puesto y
-     * descarga automático solo si es archivo directo público.
-     */
-    private void handleShareIntent(Intent intent) {
-        if (intent == null) return;
-        String action = intent.getAction();
-        if (!Intent.ACTION_SEND.equals(action)
-                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
-        String shared = null;
-        if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
-            java.util.ArrayList<CharSequence> list =
-                    intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT);
-            if (list != null) {
-                for (CharSequence item : list) {
-                    if (item != null) { shared = item.toString(); break; }
-                }
-            }
-        }
-        if (shared == null) shared = intent.getStringExtra(Intent.EXTRA_TEXT);
-        if (shared == null) {
-            CharSequence cs = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            if (cs != null) shared = cs.toString();
-        }
-        String url = NetPolicy.extractFirstUrl(shared);
-        showTab(2);
-        if (url == null) {
-            Toast.makeText(this, "No venía ningún enlace en lo compartido.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (downloadInput != null) downloadInput.setText(url);
-        startDownload(url);
-    }
-
-    // ---------- Descargar: solo video directo y público, gratis ----------
 
     // ---------- Actualización de la app desde GitHub ----------
     private void checkAppUpdate(final boolean manual) {
@@ -1381,47 +1318,106 @@ public class MainActivity extends Activity {
             if (!checked) {
                 Toast.makeText(this, "No se pudo revisar. Revisa tu internet.",
                         Toast.LENGTH_LONG).show();
-            } else if (V3Policy.isNewer(tag, AppUpdater.CURRENT_VERSION)) {
-                Toast.makeText(this, "Hay una versión nueva: " + tag,
+            } else if (V3Policy.isNewer(tag,
+                    AppUpdater.currentVersion(this))) {
+                Toast.makeText(this, "Hay una versión nueva: " + tag
+                        + ". Toca Descargar e instalar.",
                         Toast.LENGTH_LONG).show();
-                showTab(0);
             } else {
                 Toast.makeText(this, "Ya tienes la versión más nueva ("
-                        + AppUpdater.CURRENT_VERSION + ")",
+                        + AppUpdater.currentVersion(this) + ")",
                         Toast.LENGTH_LONG).show();
             }
         }));
     }
 
     private void refreshUpdateCard() {
-        if (updateCard == null) return;
         String latest = Prefs.latestVersion(this);
-        boolean newer = V3Policy.isNewer(latest, AppUpdater.CURRENT_VERSION)
-                && !Prefs.latestApkUrl(this).isEmpty();
-        updateCard.setVisibility(newer ? View.VISIBLE : View.GONE);
-        if (newer) {
-            updateText.setText("NavBLOK " + latest.replace("v", "")
-                    + " ya está en tu GitHub. Tienes la "
-                    + AppUpdater.CURRENT_VERSION + ".");
+        String current = AppUpdater.currentVersion(this);
+        int state = V3Policy.updateUiState(latest, current,
+                Prefs.latestApkUrl(this));
+        boolean newer = state > 0;
+        String msg = newer
+                ? "NavBLOK " + latest.replace("v", "")
+                        + " ya está lista. Tienes la " + current
+                        + ". Un toque y se descarga e instala."
+                : "Tienes la versión " + current + ".";
+        if (updateCard != null) {
+            updateCard.setVisibility(newer ? View.VISIBLE : View.GONE);
+            if (newer) updateText.setText(msg);
+            if (!updateDownloading) {
+                updateAppButton.setText(state == 1
+                        ? "⬇  Descargar e instalar"
+                        : "⬇  Abrir página de descarga");
+            }
+        }
+        if (settingsUpdateText != null) {
+            settingsUpdateText.setText(msg);
+            settingsUpdateButton.setVisibility(newer ? View.VISIBLE : View.GONE);
+            settingsReleaseButton.setVisibility(newer ? View.VISIBLE : View.GONE);
+            if (!updateDownloading) {
+                settingsUpdateButton.setText(state == 1
+                        ? "⬇  Descargar e instalar"
+                        : "⬇  Abrir página de descarga");
+            }
+        }
+    }
+
+    private void openReleasePage() {
+        String url = V3Policy.releasePageUrl(Prefs.latestVersion(this));
+        if (url == null) {
+            url = "https://github.com/Edgarftnx00/navblok/releases";
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "No se pudo abrir. Entra a tu GitHub.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void setUpdateUiDownloading(boolean downloading, int percent) {
+        updateDownloading = downloading;
+        Button[] buttons = {updateAppButton, settingsUpdateButton};
+        for (Button b : buttons) {
+            if (b == null) continue;
+            b.setEnabled(!downloading);
+            b.setText(downloading
+                    ? (percent >= 0 ? "Descargando… " + percent + "%"
+                            : "Descargando…")
+                    : "⬇  Descargar e instalar");
+        }
+        ProgressBar[] bars = {updateProgress, settingsUpdateProgress};
+        for (ProgressBar bar : bars) {
+            if (bar == null) continue;
+            bar.setVisibility(downloading ? View.VISIBLE : View.GONE);
+            bar.setIndeterminate(downloading && percent < 0);
+            if (percent >= 0) bar.setProgress(percent);
         }
     }
 
     private void downloadAndInstallUpdate() {
+        if (updateDownloading) return;
         String apkUrl = Prefs.latestApkUrl(this);
-        if (apkUrl.isEmpty()) {
-            Toast.makeText(this, "Primero busca actualización en Ajustes",
+        int state = V3Policy.updateUiState(Prefs.latestVersion(this),
+                AppUpdater.currentVersion(this), apkUrl);
+        if (state == 0) {
+            Toast.makeText(this, "Primero toca Buscar actualización",
                     Toast.LENGTH_LONG).show();
             return;
         }
+        if (state == 2) { openReleasePage(); return; }
         // Android pide permiso para instalar desde NavBLOK, una sola vez.
         if (Build.VERSION.SDK_INT >= 26
                 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdateAfterPermission = true;
             new AlertDialog.Builder(this)
                     .setTitle("Permiso para instalar")
                     .setMessage("Android te va a pedir permitir que NavBLOK "
-                            + "instale su actualización. Actívalo y vuelve a "
-                            + "tocar Descargar e instalar.")
-                    .setNegativeButton("Ahora no", null)
+                            + "instale su actualización. Actívalo y al volver "
+                            + "la descarga sigue sola.")
+                    .setNegativeButton("Ahora no",
+                            (d, w) -> pendingUpdateAfterPermission = false)
                     .setPositiveButton("Abrir ajustes", (d, w) -> {
                         try {
                             startActivity(new Intent(
@@ -1432,8 +1428,7 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
-        updateAppButton.setEnabled(false);
-        updateAppButton.setText("Descargando…");
+        setUpdateUiDownloading(true, -1);
         new Thread(() -> {
             String error = null;
             try {
@@ -1442,27 +1437,47 @@ public class MainActivity extends Activity {
                         new java.net.URL(apkUrl).openConnection();
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
-                conn.setRequestProperty("User-Agent", "NavBLOK/3.1 (Android)");
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "NavBLOK/3.4 (Android)");
                 if (conn.getResponseCode() != 200) {
                     throw new Exception("HTTP " + conn.getResponseCode());
                 }
+                long total = conn.getContentLengthLong();
+                long done = 0;
+                int lastPercent = -1;
                 try (java.io.InputStream in = conn.getInputStream();
                      java.io.FileOutputStream out =
                              new java.io.FileOutputStream(dest)) {
                     byte[] buf = new byte[16384];
                     int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        int percent = V3Policy.downloadPercent(done, total);
+                        if (percent != lastPercent) {
+                            lastPercent = percent;
+                            final int fp = percent;
+                            runOnUiThread(() -> setUpdateUiDownloading(true, fp));
+                        }
+                    }
                 }
-                if (dest.length() < 100000) throw new Exception("descarga incompleta");
+                if (dest.length() < 100000) throw new Exception("incompleta");
             } catch (Exception e) {
-                error = "No se pudo descargar. Revisa tu internet e inténtalo otra vez.";
+                error = "No se pudo descargar. Revisa tu internet.";
             }
             final String err = error;
             runOnUiThread(() -> {
-                updateAppButton.setEnabled(true);
-                updateAppButton.setText("Descargar e instalar");
+                setUpdateUiDownloading(false, -1);
+                refreshUpdateCard();
                 if (err != null) {
-                    Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                    new AlertDialog.Builder(this)
+                            .setTitle("No se descargó")
+                            .setMessage(err)
+                            .setNegativeButton("Ver en GitHub",
+                                    (d, w) -> openReleasePage())
+                            .setPositiveButton("Reintentar",
+                                    (d, w) -> downloadAndInstallUpdate())
+                            .show();
                     return;
                 }
                 try {
@@ -1475,9 +1490,14 @@ public class MainActivity extends Activity {
                                     | Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(install);
                 } catch (Exception e) {
-                    Toast.makeText(this, "Descargada, pero Android no abrió "
-                            + "el instalador. Bájala de tu GitHub.",
-                            Toast.LENGTH_LONG).show();
+                    new AlertDialog.Builder(this)
+                            .setTitle("Descargada")
+                            .setMessage("Android no abrió el instalador. "
+                                    + "Bájala de tu GitHub.")
+                            .setNegativeButton("Cerrar", null)
+                            .setPositiveButton("Ver en GitHub",
+                                    (d, w) -> openReleasePage())
+                            .show();
                 }
             });
         }, "navblok-download-update").start();
@@ -1547,36 +1567,6 @@ public class MainActivity extends Activity {
         builder.show();
     }
 
-    private LinearLayout buildDownload() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout card = card();
-        card.addView(cardTitle("⬇", "Descargar video"));
-        card.addView(hint("Pega el enlace directo de un video (mp4 o webm), "
-                + "o comparte el video desde otra app y elige NavBLOK. "
-                + "y se guarda en Descargas de tu teléfono. "
-                + "100% gratis, sin pagos."));
-        downloadInput = new EditText(this);
-        final EditText input = downloadInput;
-        input.setHint("Pega aquí el enlace del video…");
-        styleInput(input);
-        card.addView(input);
-        Button download = goldButton("⬇  Descargar");
-        download.setOnClickListener(v ->
-                startDownload(input.getText().toString().trim()));
-        card.addView(download);
-        root.addView(card);
-
-        LinearLayout note = card();
-        note.addView(cardTitle("ℹ", "Lo que sí y lo que no"));
-        note.addView(hint("Sí: videos públicos con enlace directo mp4/webm.\n"
-                + "No: historias, videos privados ni enlaces de Instagram, "
-                + "TikTok, Facebook o X que no dejan descargar directo. "
-                + "NavBLOK no inicia sesión en tus cuentas ni salta protecciones."));
-        root.addView(note);
-        return root;
-    }
 
     /** Cajita de estadística: número grande + etiqueta chica. */
     private TextView statBox(LinearLayout row, String label) {
@@ -1668,12 +1658,29 @@ public class MainActivity extends Activity {
 
         // App: versión y actualización desde GitHub
         LinearLayout appCard = card();
-        appCard.addView(cardTitle("🚀", "NavBLOK 3.1"));
-        appCard.addView(hint("Actualización desde la app: revisa tu GitHub "
-                + "y avisa si hay versión nueva. Nunca se instala sola."));
+        appCard.addView(cardTitle("🚀", "NavBLOK "
+                + AppUpdater.currentVersion(this)));
+        appCard.addView(hint("Actualización desde la app: un toque descarga "
+                + "la versión nueva de tu GitHub y abre el instalador de "
+                + "Android. Nunca se instala en silencio."));
+        settingsUpdateText = hint("");
+        appCard.addView(settingsUpdateText);
+        settingsUpdateButton = goldButton("⬇  Descargar e instalar");
+        settingsUpdateButton.setVisibility(View.GONE);
+        settingsUpdateButton.setOnClickListener(v -> downloadAndInstallUpdate());
+        appCard.addView(settingsUpdateButton);
+        settingsUpdateProgress = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        settingsUpdateProgress.setMax(100);
+        settingsUpdateProgress.setVisibility(View.GONE);
+        appCard.addView(settingsUpdateProgress);
         Button checkUpdate = goldButton("Buscar actualización");
         checkUpdate.setOnClickListener(v -> checkAppUpdate(true));
         appCard.addView(checkUpdate);
+        settingsReleaseButton = goldButton("Ver en GitHub");
+        settingsReleaseButton.setVisibility(View.GONE);
+        settingsReleaseButton.setOnClickListener(v -> openReleasePage());
+        appCard.addView(settingsReleaseButton);
         root.addView(appCard);
 
         // Seguridad anti-phishing/minería
@@ -1721,6 +1728,60 @@ public class MainActivity extends Activity {
             }));
         });
         listCard.addView(updateButton);
+        // Bloqueo completo + aprendizaje local (v3.4)
+        LinearLayout fullRow = new LinearLayout(this);
+        fullRow.setOrientation(LinearLayout.HORIZONTAL);
+        fullRow.setGravity(Gravity.CENTER_VERTICAL);
+        fullRow.setPadding(0, dp(10), 0, 0);
+        TextView fullLabel = text("🛡️  Bloqueo completo", 16, Color.WHITE, true);
+        fullRow.addView(fullLabel, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Switch fullSwitch = new Switch(this);
+        styleSwitch(fullSwitch);
+        fullSwitch.setChecked(Prefs.fullBlockOn(this));
+        fullSwitch.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setFullBlockOn(this, checked);
+            Toast.makeText(this, checked
+                    ? "Bloqueo completo encendido: actualizando listas grandes…"
+                    : "Bloqueo normal: lista ligera de siempre.",
+                    Toast.LENGTH_LONG).show();
+            if (checked) ListUpdater.updateAsync(this, (ok, msg) ->
+                    runOnUiThread(() -> { lastUiState = ""; refresh(); }));
+        });
+        fullRow.addView(fullSwitch);
+        listCard.addView(fullRow);
+        listCard.addView(hint("Usa las listas públicas más grandes (cientos de miles de sitios de anuncios). Se descargan en tu teléfono; bancos, redes y gobierno nunca se bloquean."));
+        LinearLayout learnRow = new LinearLayout(this);
+        learnRow.setOrientation(LinearLayout.HORIZONTAL);
+        learnRow.setGravity(Gravity.CENTER_VERTICAL);
+        learnRow.setPadding(0, dp(10), 0, 0);
+        TextView learnLabel = text("🧠  Aprender solo", 16, Color.WHITE, true);
+        learnRow.addView(learnLabel, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Switch learnSwitch = new Switch(this);
+        styleSwitch(learnSwitch);
+        learnSwitch.setChecked(Prefs.learnOn(this));
+        learnSwitch.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setLearnOn(this, checked);
+            Toast.makeText(this, checked
+                    ? "NavBLOK aprende en tu teléfono. Nada se manda a internet."
+                    : "Aprendizaje apagado.", Toast.LENGTH_LONG).show();
+        });
+        learnRow.addView(learnSwitch);
+        listCard.addView(learnRow);
+        listCard.addView(hint("Descubre sitios con pinta de anuncio que se repiten. Solo bloquea solo lo obvio; lo demás te lo pregunta aquí abajo. Todo queda en tu teléfono y se puede borrar."));
+        listCard.addView(cardTitle("🔎", "Descubiertos"));
+        discoveredBox = new LinearLayout(this);
+        discoveredBox.setOrientation(LinearLayout.VERTICAL);
+        listCard.addView(discoveredBox);
+        buildDiscovered();
+        Button clearLearned = goldButton("Borrar lo aprendido");
+        clearLearned.setOnClickListener(v -> {
+            Prefs.clearLearned(this);
+            buildDiscovered();
+            Toast.makeText(this, "Listo, se borró lo aprendido", Toast.LENGTH_SHORT).show();
+        });
+        listCard.addView(clearLearned);
         root.addView(listCard);
 
         // Lista blanca
@@ -1913,13 +1974,13 @@ public class MainActivity extends Activity {
         aboutTitle.setGravity(Gravity.CENTER);
         aboutCard.addView(aboutTitle);
         TextView about = text(
-                "NavBLOK" + "\n" + "Navegador sin anuncios y descargador de videos, gratis" + "\n"
+                "NavBLOK" + "\n" + "Navegador sin anuncios y bloqueador para todo el teléfono, gratis" + "\n"
                 + "Bloqueador de anuncios para todo el teléfono" + "\n"
                 + "Creador: Edgar Giovani Escamilla" + "\n"
                 + "Proyecto personal en desarrollo." + "\n"
                 + "Desarrollado en Java para Android" + "\n"
                 + "(Android SDK \u00b7 VpnService)" + "\n"
-                + "Versi\u00f3n 3.1",
+                + "Versi\u00f3n " + AppUpdater.currentVersion(this),
                 12, GRAY_TEXT, false);
         about.setGravity(Gravity.CENTER);
         about.setPadding(0, dp(8), 0, 0);
@@ -1980,6 +2041,70 @@ public class MainActivity extends Activity {
             });
             dnsBox.addView(b);
         }
+    }
+
+    private void buildDiscovered() {
+        if (discoveredBox == null) return;
+        discoveredBox.removeAllViews();
+        java.util.Map<String,Integer> cand = Prefs.candidates(this);
+        List<String> show = new ArrayList<>();
+        for (java.util.Map.Entry<String,Integer> e : cand.entrySet()) {
+            if (LearnPolicy.isCandidate(e.getKey(), e.getValue())) show.add(e.getKey());
+        }
+        Collections.sort(show);
+        List<String> learned = new ArrayList<>(Prefs.learned(this));
+        Collections.sort(learned);
+        if (show.isEmpty() && learned.isEmpty()) {
+            TextView empty = text("Todavía nada. Conforme uses tus apps, aquí aparecerán los sitios sospechosos que se repitan.", 12, GRAY_TEXT, false);
+            empty.setPadding(0, dp(8), 0, 0);
+            discoveredBox.addView(empty);
+            return;
+        }
+        for (String domain : show) {
+            discoveredBox.addView(discoveredRow(domain, false));
+        }
+        for (String domain : learned) {
+            discoveredBox.addView(discoveredRow(domain, true));
+        }
+    }
+
+    private LinearLayout discoveredRow(String domain, boolean alreadyBlocked) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, 0);
+        TextView label = text((alreadyBlocked ? "🚫 " : "❓ ") + domain, 12, Color.WHITE, false);
+        label.setTypeface(Typeface.MONOSPACE);
+        row.addView(label, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (alreadyBlocked) {
+            Button remove = new Button(this);
+            remove.setText("Quitar");
+            remove.setOnClickListener(v -> {
+                Prefs.removeLearned(this, domain);
+                buildDiscovered();
+            });
+            row.addView(remove);
+        } else {
+            Button block = new Button(this);
+            block.setText("Bloquear");
+            block.setOnClickListener(v -> {
+                Prefs.addLearned(this, domain);
+                Prefs.forgetCandidate(this, domain);
+                buildDiscovered();
+                Toast.makeText(this, "Bloqueado: " + domain, Toast.LENGTH_SHORT).show();
+            });
+            row.addView(block);
+            Button allow = new Button(this);
+            allow.setText("Permitir");
+            allow.setOnClickListener(v -> {
+                Prefs.dismissCandidate(this, domain);
+                Prefs.forgetCandidate(this, domain);
+                buildDiscovered();
+            });
+            row.addView(allow);
+        }
+        return row;
     }
 
     private void buildWhitelist() {
@@ -2093,7 +2218,7 @@ public class MainActivity extends Activity {
                 "Hola, soy Edgar. Este proyecto surgió porque no me gustaban "
                 + "los anuncios que me salían en el teléfono, así que decidí "
                 + "hacer mi propia app para bloquearlos. Hoy es navegador "
-                + "sin anuncios y descargador de videos, gratis, y bloquea "
+                + "sin anuncios, gratis, y bloquea "
                 + "anuncios en todo el teléfono.\n\n"
                 + "Es un proyecto personal en desarrollo, hecho por "
                 + "Edgar Giovani Escamilla. Desarrollada en Java para Android "
@@ -2286,7 +2411,7 @@ public class MainActivity extends Activity {
                 + String.format(Locale.US, "%,d", count)
                 + " sitios en la lista activa (" + BlockList.get().source() + ")\n"
                 + String.format(Locale.US, "%,d", BlockList.get().securitySize())
-                + " sitios de seguridad\n" + fecha + "\n"
+                + " sitios de seguridad · " + BlockList.get().learnedSize() + " aprendidos\n" + fecha + "\n"
                 + "DNS privado: " + dnsPrivado + "\n"
                 + "Apps excluidas: " + excl.size()
                 + (excl.isEmpty() ? "" : " " + excl) + "\n"
@@ -2302,8 +2427,8 @@ public class MainActivity extends Activity {
         int week = Stats.weekCount(this);
         int total = Stats.totalCount(this);
         String top = Stats.topBlocked(this, 10);
-        String log = currentTab == 3 ? logString() : "";
-        String info = currentTab == 4 ? listInfo() : "";
+        String log = currentTab == 2 ? logString() : "";
+        String info = currentTab == 3 ? listInfo() : "";
         boolean privDns = on && privateDnsBypasses();
         boolean lockdown = AdBlockVpnService.lockdownEnabled;
         PowerManager pm = getSystemService(PowerManager.class);
@@ -2386,6 +2511,6 @@ public class MainActivity extends Activity {
         statTotal.setText(fmt(total));
         topText.setText(top.isEmpty() ? "Todavía nada." : top);
         logText.setText(log.isEmpty() ? "Nada por aquí todavía. Enciende el bloqueador." : log);
-        if (currentTab == 4) listInfoText.setText(info);
+        if (currentTab == 3) listInfoText.setText(info);
     }
 }

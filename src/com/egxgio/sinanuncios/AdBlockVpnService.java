@@ -75,6 +75,9 @@ public class AdBlockVpnService extends VpnService {
     private final Runnable rebuildRunnable = this::rebuildTunnel;
     private final Runnable watchdogRunnable = this::watchdog;
     private volatile long lastWidgetRefresh = 0;
+    private final java.util.concurrent.atomic.AtomicInteger dnsFailures =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    private volatile boolean healthRebuilt = false;
     private volatile FileOutputStream tunOut;
     private final Object writeLock = new Object();
     private final Set<DatagramSocket> openSockets =
@@ -123,10 +126,10 @@ public class AdBlockVpnService extends VpnService {
                     }
                 }
                 @Override public void onLost(Network network) {
-                    if (network.getNetworkHandle() == currentNetworkHandle) {
-                        currentNetworkHandle = 0;
-                        hasUnderlyingNetwork = false;
-                    }
+                    // Recomputar: otra red (WiFi/datos) puede seguir viva
+                    // aunque esta se haya perdido. Marcar "sin red" con
+                    // red viva dejaba todo el DNS en SERVFAIL: sin internet.
+                    refreshUnderlyingNetwork();
                 }
             };
             // Estado inicial sin esperar al primer aviso del sistema.
@@ -146,6 +149,29 @@ public class AdBlockVpnService extends VpnService {
         } catch (Exception ignored) {
             networkCallback = null;
         }
+    }
+
+    /** ¿Hay red real (no VPN) ahora mismo? Se pregunta en vivo. */
+    private boolean refreshUnderlyingNetwork() {
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            if (cm != null) {
+                for (Network n : cm.getAllNetworks()) {
+                    NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                    if (caps != null
+                            && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) {
+                        currentNetworkHandle = n.getNetworkHandle();
+                        hasUnderlyingNetwork = true;
+                        try { setUnderlyingNetworks(new Network[]{n}); }
+                        catch (Exception ignored) {}
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        hasUnderlyingNetwork = false;
+        return false;
     }
 
     private void unregisterNetworkCallback() {
@@ -364,8 +390,8 @@ public class AdBlockVpnService extends VpnService {
         active = true;
         running = true;
         // Pool acotado: una avalancha de consultas no crea miles de hilos/sockets.
-        workers = new ThreadPoolExecutor(4, 24, 30, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(128),
+        workers = new ThreadPoolExecutor(8, 32, 30, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(256),
                 r -> { Thread t = new Thread(r, "egx-dns-worker"); t.setDaemon(true); return t; });
         tunOut = new FileOutputStream(tun.getFileDescriptor());
         final ParcelFileDescriptor myTun = tun;
@@ -449,7 +475,8 @@ public class AdBlockVpnService extends VpnService {
                 }
                 byte[] packet = new byte[len];
                 System.arraycopy(buffer, 0, packet, 0, len);
-                handlePacket(packet);
+                try { handlePacket(packet); }
+                catch (Throwable ignored) { /* un paquete raro no mata el DNS */ }
             }
         } catch (IOException ignored) {
             // TUN cerrado al apagar: salida normal.
@@ -553,10 +580,10 @@ public class AdBlockVpnService extends VpnService {
             responder.respond(buildNxDomain(dns));
             return;
         }
-        if (domain != null) QueryLog.record(domain, false);
+        if (domain != null) { QueryLog.record(domain, false); try { Prefs.observeAllowed(this, domain); } catch (Throwable ignored) {} }
         // Sin red real no hay a quién preguntar: responder error rápido
         // en vez de dejar cada app esperando hasta agotar su timeout.
-        if (!hasUnderlyingNetwork) {
+        if (!hasUnderlyingNetwork && !refreshUnderlyingNetwork()) {
             responder.respond(NetPolicy.buildErrorResponse(dns, 2));
             return;
         }
@@ -569,6 +596,21 @@ public class AdBlockVpnService extends VpnService {
         try {
             w.execute(() -> {
                 byte[] response = forwardDns(dns);
+                if (response != null) {
+                    dnsFailures.set(0);
+                    healthRebuilt = false;
+                } else if (hasUnderlyingNetwork) {
+                    int fails = dnsFailures.incrementAndGet();
+                    int action = NetPolicy.dnsHealthAction(fails, healthRebuilt);
+                    if (action == 1) {
+                        healthRebuilt = true;
+                        dnsFailures.set(0);
+                        handler.removeCallbacks(rebuildRunnable);
+                        handler.post(rebuildRunnable);
+                    } else if (action == 2) {
+                        handler.post(this::failOpenStop);
+                    }
+                }
                 if (!active) return;
                 // Fail-open: si ningún DNS respondió, error inmediato para
                 // que la app reintente, nunca una consulta colgada.
@@ -597,10 +639,10 @@ public class AdBlockVpnService extends VpnService {
                 socket = new DatagramSocket();
                 if (!protect(socket)) continue;
                 openSockets.add(socket);
-                socket.setSoTimeout(1500);
+                socket.setSoTimeout(900);
                 InetAddress addr = InetAddress.getByName(upstream);
                 socket.send(new DatagramPacket(dns, dns.length, addr, 53));
-                long deadline = System.currentTimeMillis() + 1500;
+                long deadline = System.currentTimeMillis() + 900;
                 while (System.currentTimeMillis() < deadline) {
                     byte[] buf = new byte[8192];
                     DatagramPacket resp = new DatagramPacket(buf, buf.length);
@@ -668,7 +710,7 @@ public class AdBlockVpnService extends VpnService {
             socket = new Socket();
             if (!protect(socket)) return null;
             socket.connect(new InetSocketAddress(upstream, 53), 2500);
-            socket.setSoTimeout(1500);
+            socket.setSoTimeout(900);
             java.io.OutputStream out = socket.getOutputStream();
             out.write((dns.length >> 8) & 0xFF);
             out.write(dns.length & 0xFF);

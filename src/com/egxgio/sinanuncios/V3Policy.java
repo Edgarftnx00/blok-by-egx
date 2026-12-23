@@ -68,6 +68,28 @@ final class V3Policy {
         return null;
     }
 
+    /** Estado UI: 0 sin novedad, 1 descargar APK, 2 abrir release. */
+    static int updateUiState(String latest, String current, String apkUrl) {
+        if (!isNewer(latest, current)) return 0;
+        return apkUrl != null && apkUrl.startsWith("https://github.com/")
+                && apkUrl.toLowerCase(Locale.US).endsWith(".apk") ? 1 : 2;
+    }
+
+    /** URL pública del release, solo con tag de versión válido. */
+    static String releasePageUrl(String tag) {
+        if (parseVersion(tag).length == 0) return null;
+        String t = tag.trim().toLowerCase(Locale.US);
+        if (!t.startsWith("v")) t = "v" + t;
+        return "https://github.com/Edgarftnx00/navblok/releases/tag/" + t;
+    }
+
+    /** Porcentaje de descarga 0-100, -1 si no se sabe el tamaño. */
+    static int downloadPercent(long done, long total) {
+        if (total <= 0) return -1;
+        if (done <= 0) return 0;
+        return (int) Math.min(100, done * 100 / total);
+    }
+
     /** Revisar actualizaciones como máximo una vez al día en automático. */
     static boolean updateCheckDue(long lastCheckMs, long nowMs) {
         return lastCheckMs <= 0 || nowMs - lastCheckMs >= 24L * 60 * 60 * 1000;
@@ -107,7 +129,11 @@ final class V3Policy {
             "gob.mx", "unam.mx", "live.com", "outlook.com", "yahoo.com",
             "wikipedia.org", "duckduckgo.com", "bing.com", "cloudflare.com",
             "temu.com", "coppel.com", "walmart.com.mx", "telcel.com",
-            "steampowered.com", "epicgames.com", "roblox.com"};
+            "steampowered.com", "epicgames.com", "roblox.com", "honor.com",
+            "scdn.co", "ytimg.com", "gstatic.com", "googleapis.com",
+            "nu.com.mx", "citibanamex.com", "banxico.org.mx", "sat.gob.mx"};
+
+    static String[] protectedRoots() { return PROTECTED.clone(); }
 
     static boolean isProtectedDomain(String domain) {
         if (domain == null) return false;
