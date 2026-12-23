@@ -6,7 +6,7 @@ Aplicación Android que bloquea anuncios y rastreadores en todo el teléfono
 usando una VPN local que solo filtra consultas DNS. Ligera (menos de 1 MB),
 sin cuentas, sin suscripción y sin enviar tu tráfico a ningún servidor.
 
-**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.4
+**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.5
 
 ## La historia del proyecto
 
@@ -177,3 +177,15 @@ blocked 126 of 130 checks (97%), the ceiling for DNS-only blocking. It
 cannot remove YouTube/Instagram ads, and Android's private DNS or in-app
 encrypted DNS can bypass the filter. Build with JDK 17 + Android SDK 34 via
 `./build.sh` (no Gradle). MIT licensed.
+
+## Novedades v2.5 (que nunca te deje sin internet)
+
+Corrección tras un reporte real: al apagar datos y la app, el teléfono
+se quedó sin internet. Ahora el túnel se reconstruye solo al cambiar de
+red (WiFi/datos), si ningún DNS responde se contesta error rápido con
+servidores de respaldo (fail-open), un vigilante reinicia el túnel si
+muere en silencio o apaga BLOK limpio avisando, el estado
+encendido/pausado/apagado se guarda ante cierres del sistema, y la app
+avisa si Android tiene activo "Bloquear conexiones sin VPN" (eso corta
+el internet al apagar BLOK). Tests de lógica en JVM en
+`tests/LogicTest.java`; historial completo en `CHANGELOG.md`.
