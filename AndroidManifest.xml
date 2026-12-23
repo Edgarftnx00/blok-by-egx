@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Para listar apps con lanzador sin pedir QUERY_ALL_PACKAGES -->
     <queries>
@@ -60,6 +61,13 @@
             android:name=".UpdateJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.egxgio.sinanuncios.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+        </provider>
 
         <receiver
             android:name=".BootReceiver"

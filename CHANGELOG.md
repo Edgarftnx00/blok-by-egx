@@ -1,5 +1,33 @@
 # Cambios
 
+## v3.1 (2026-12-23) — navegador tipo Google/Brave y anti-salto de Chrome
+
+- Interfaz del navegador rediseñada tras el reporte de Edgar ("no
+  parece interfaz de navegador"): barra de dirección redondeada con
+  candado y micrófono, escudo con contador de bloqueados, pestañas
+  (1), menú ⋮ con complementos/privado/favoritos/historial/borrar y
+  barra inferior compacta. Página a pantalla casi completa.
+- Anti-salto DoH: Chrome con DNS seguro se brincaba el filtro y la
+  prueba salía 6%. Se bloquean solo nombres de endpoints DoH
+  conocidos, con interruptor y respeto a la lista blanca del usuario;
+  servicios raíz intactos y fail-open sin quitar internet.
+- Regresión completa probada. Tests de lógica en JVM: 141.
+
+## v3.0 (2026-12-23) — actualización, seguridad y DNS cifrado
+
+- Actualización desde la app con GitHub Releases (avisa, descarga e
+  instala con permiso; nunca sola ni en silencio).
+- Anti-phishing y anti-minería con interruptor en Ajustes, semilla
+  embebida y actualización en línea (Phishing Army + NoCoin).
+  Bancos y redes protegidos contra falsos positivos.
+- DNS cifrado DoH opcional, apagado por defecto, con respaldo a DNS
+  normal si falla.
+- Favoritos e historial del navegador; modo privado no guarda nada.
+- Interfaz renovada nivel tienda de apps: navegación con íconos,
+  tarjetas grandes negro/dorado y accesos rápidos.
+- Firewall total por app queda como siguiente fase, sin fingirlo.
+- Regresión completa de los errores recientes probada en JVM.
+
 ## v2.7 (2026-12-23) — complementos propios del navegador
 
 - Nueva sección **Complementos de NavBLOK** en la pestaña Navegador,
