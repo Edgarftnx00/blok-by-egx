@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Decisiones puras de conectividad (sin Android) para poder probarlas en JVM.
- * Regla central: BLOK nunca debe dejar al teléfono sin internet en silencio.
+ * Regla central: NavBLOK nunca debe dejar al teléfono sin internet en silencio.
  */
 final class NetPolicy {
     static final int DESIRED_OFF = 0;
@@ -47,6 +47,183 @@ final class NetPolicy {
             for (String s : fallbacks) if (s != null && !s.isEmpty()) out.add(s);
         }
         return new ArrayList<>(out);
+    }
+
+    /**
+     * ¿Avisar por DNS privado? Solo el modo estricto (servidor/hostname
+     * especificado) se salta el filtro: Android manda las consultas cifradas
+     * a ese servidor en vez de al DNS de la VPN local. En Automático
+     * (opportunistic) isPrivateDnsActive() puede ser true, pero Android
+     * intenta DoT contra el DNS de la propia VPN y si no responde cae a
+     * DNS normal dentro del túnel, así que el bloqueo sigue funcionando
+     * y NO se debe avisar. Desactivado tampoco avisa.
+     * mode: valor de Settings.Global "private_dns_mode"
+     * ("off"/"opportunistic"/"hostname", puede ser null en Android viejo).
+     * serverName: LinkProperties.getPrivateDnsServerName() (no nulo = estricto).
+     */
+    static boolean shouldWarnPrivateDns(String mode, String serverName) {
+        if (mode != null) {
+            String m = mode.trim().toLowerCase(java.util.Locale.US);
+            if (m.equals("hostname")) return true;
+            if (m.equals("opportunistic") || m.equals("off")) return false;
+        }
+        return serverName != null && !serverName.trim().isEmpty();
+    }
+
+    // ---------- Navegador integrado (gratuito, sin pagos) ----------
+
+    /**
+     * Convierte lo que escribe el usuario en una URL: si parece dirección
+     * (sin espacios y con punto) se abre como sitio con https; si no, se
+     * busca. Devuelve null si no escribió nada.
+     */
+    static String normalizeBrowserInput(String raw) {
+        return normalizeBrowserInput(raw, 0);
+    }
+
+    /** Buscadores: 0 DuckDuckGo, 1 Google, 2 Bing. Otro valor = DuckDuckGo. */
+    static int clampSearchEngine(int index) {
+        return (index >= 0 && index <= 2) ? index : 0;
+    }
+
+    static String searchUrl(int engineIndex, String query) {
+        String base;
+        switch (clampSearchEngine(engineIndex)) {
+            case 1: base = "https://www.google.com/search?q="; break;
+            case 2: base = "https://www.bing.com/search?q="; break;
+            default: base = "https://duckduckgo.com/?q="; break;
+        }
+        try {
+            return base + java.net.URLEncoder.encode(
+                    query == null ? "" : query.trim(), "UTF-8");
+        } catch (Exception e) {
+            return base;
+        }
+    }
+
+    static String normalizeBrowserInput(String raw, int engineIndex) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.isEmpty()) return null;
+        String lower = s.toLowerCase(java.util.Locale.US);
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return s;
+        boolean looksLikeHost = !s.contains(" ") && s.contains(".")
+                && !s.startsWith(".") && !s.endsWith(".");
+        if (looksLikeHost) return "https://" + s;
+        return searchUrl(engineIndex, s);
+    }
+
+    // ---- Modo privado del navegador ----
+    // En privado no se guarda nada: sin caché en disco ni almacenamiento
+    // web, y al salir se borran cookies, historial, caché y formularios.
+    static boolean browserSavesData(boolean privateMode) {
+        return !privateMode;
+    }
+
+    static boolean clearBrowserDataOnExit(boolean privateMode) {
+        return privateMode;
+    }
+
+    /** Host de una URL en minúsculas, o null si no es http/https. */
+    static String browserHost(String url) {
+        if (url == null) return null;
+        try {
+            java.net.URI uri = new java.net.URI(url.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null || !(scheme.equalsIgnoreCase("http")
+                    || scheme.equalsIgnoreCase("https"))) return null;
+            String host = uri.getHost();
+            return host == null ? null : host.toLowerCase(java.util.Locale.US);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Decisión de bloqueo dentro del navegador: se bloquean subrecursos
+     * (anuncios/rastreo) cuyo dominio está en la lista, pero nunca la
+     * página principal que el usuario pidió abrir ni esquemas internos
+     * (data:, blob:, about:), para no romper la navegación.
+     */
+    static boolean shouldBlockBrowserRequest(String url, boolean isMainFrame,
+                                             boolean hostInBlocklist) {
+        if (isMainFrame || !hostInBlocklist) return false;
+        return browserHost(url) != null;
+    }
+
+    // ---------- Descargas: solo archivo directo y público ----------
+
+    static final int DOWNLOAD_DIRECT = 0;   // mp4/webm directo: se descarga
+    static final int DOWNLOAD_SOCIAL = 1;   // red social sin archivo directo
+    static final int DOWNLOAD_INVALID = 2;  // no es enlace válido de video
+
+    /**
+     * Qué hacer con un enlace pegado en Descargar. Solo se descarga cuando
+     * la URL apunta directo a un archivo mp4/webm público. Enlaces de
+     * Instagram/TikTok/Facebook/X sin archivo directo NO se raspan ni se
+     * saltan protecciones: se le avisa al usuario en simple.
+     */
+    static int downloadDecision(String url) {
+        if (directVideoFileName(url) != null) return DOWNLOAD_DIRECT;
+        String host = browserHost(url);
+        if (host == null) return DOWNLOAD_INVALID;
+        String[] social = {"instagram.com", "tiktok.com", "facebook.com",
+                "fb.watch", "twitter.com", "x.com", "youtube.com", "youtu.be"};
+        for (String domain : social) {
+            if (host.equals(domain) || host.endsWith("." + domain)) {
+                return DOWNLOAD_SOCIAL;
+            }
+        }
+        return DOWNLOAD_INVALID;
+    }
+
+    /**
+     * Nombre limpio para guardar un video directo, o null si la URL no es
+     * http/https con ruta terminada en .mp4 o .webm. Sin rutas, sin
+     * caracteres raros, con la extensión correcta.
+     */
+    static String directVideoFileName(String url) {
+        if (url == null || browserHost(url) == null) return null;
+        String path;
+        try {
+            path = new java.net.URI(url.trim()).getPath();
+        } catch (Exception e) {
+            return null;
+        }
+        if (path == null) return null;
+        String lower = path.toLowerCase(java.util.Locale.US);
+        String ext = lower.endsWith(".mp4") ? ".mp4"
+                : (lower.endsWith(".webm") ? ".webm" : null);
+        if (ext == null) return null;
+        String name = path.substring(path.lastIndexOf('/') + 1,
+                path.length() - ext.length());
+        try {
+            name = java.net.URLDecoder.decode(name, "UTF-8");
+        } catch (Exception ignored) {}
+        name = name.replaceAll("[^A-Za-z0-9._-]", "-")
+                .replaceAll("-+", "-")
+                .replaceAll("^[-.]+|[-.]+$", "");
+        if (name.isEmpty()) name = "navblok-video";
+        if (name.length() > 60) name = name.substring(0, 60);
+        return name + ext;
+    }
+
+    /**
+     * Primera URL http/https dentro de un texto compartido desde otra app
+     * (suele venir con título y hashtags alrededor). Limpia puntuación
+     * final típica. Devuelve null si no hay enlace.
+     */
+    static String extractFirstUrl(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("https?://[^\\s<>\"']+", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(text);
+        if (!m.find()) return null;
+        String url = m.group();
+        while (!url.isEmpty() && ".,;:!?)]}\u00bb".indexOf(url.charAt(url.length() - 1)) >= 0) {
+            url = url.substring(0, url.length() - 1);
+        }
+        return url.isEmpty() ? null : url;
     }
 
     /** Respuesta de error DNS (SERVFAIL=2) en vez de dejar la consulta colgada. */

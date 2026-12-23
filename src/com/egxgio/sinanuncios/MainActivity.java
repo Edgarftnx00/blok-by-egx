@@ -6,9 +6,11 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -23,15 +25,27 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.ProgressBar;
 import android.widget.Toast;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -46,30 +60,56 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIF = 101;
 
     private static final int GOLD = Color.parseColor("#D4AF37");
-    private static final int DARK_CARD = Color.parseColor("#161616");
-    private static final int GRAY_TEXT = Color.parseColor("#BDBDBD");
-    private static final int GREEN = Color.parseColor("#4CAF50");
-    private static final int RED = Color.parseColor("#E53935");
+    private static final int GOLD_LIGHT = Color.parseColor("#F2D57E");
+    private static final int GOLD_DARK = Color.parseColor("#A67C1A");
+    private static final int BG = Color.parseColor("#0B0B0B");
+    private static final int DARK_CARD = Color.parseColor("#1A1A1A");
+    private static final int CARD_STROKE = Color.parseColor("#33302A");
+    private static final int GRAY_TEXT = Color.parseColor("#C9C9C9");
+    private static final int GREEN = Color.parseColor("#57D977");
+    private static final int AMBER = Color.parseColor("#FFB300");
+    private static final int RED = Color.parseColor("#FF6B60");
 
     private Button toggleButton;
+    private View toggleRing;
+    private TextView toggleHint;
     private Button pauseButton;
+    private LinearLayout statusChip;
+    private TextView statusDot;
     private TextView statusText;
     private TextView todayText;
     private TextView totalText;
+    private LinearLayout warnCard;
     private TextView warnText;
     private Button warnButton;
+    private LinearLayout batteryCard;
     private TextView batteryHint;
     private Button batteryButton;
 
+    private ScrollView mainScroll;
     private LinearLayout homeSection;
+    private LinearLayout browserSection;
+    private LinearLayout downloadSection;
     private LinearLayout logSection;
     private LinearLayout settingsSection;
     private Button tabHome;
+    private Button tabBrowser;
+    private Button tabDownload;
     private Button tabLog;
     private Button tabSettings;
+    private WebView webView;
+    private EditText urlInput;
+    private TextView browserCountText;
+    private ProgressBar browserProgress;
+    private int browserBlocked = 0;
+    private boolean privateMode = false;
+    private Button privateButton;
+    private EditText downloadInput;
     private int currentTab = 0;
 
-    private TextView weekText;
+    private TextView statToday;
+    private TextView statWeek;
+    private TextView statTotal;
     private TextView topText;
     private TextView logText;
     private EditText logSearch;
@@ -79,6 +119,7 @@ public class MainActivity extends Activity {
     private LinearLayout whitelistBox;
     private EditText whitelistInput;
     private LinearLayout dnsBox;
+    private LinearLayout searchBox;
     private Switch autoStartSwitch;
     private LinearLayout appsBox;
     private boolean appsLoaded = false;
@@ -95,8 +136,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Pantalla completa controlada por nosotros: sin esto, en algunos
+        // HONOR el contenido queda bajo la barra de estado y el título se corta.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.BLACK);
+            getWindow().setNavigationBarColor(Color.BLACK);
+        }
         BlockList.get().load(this);
         setContentView(buildUi());
+        handleShareIntent(getIntent());
         UpdateJobService.schedule(this);
         if (!Prefs.welcomed(this)) showWelcome();
         if (Build.VERSION.SDK_INT >= 33
@@ -107,16 +156,41 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (currentTab == 1 && webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         lastUiState = "";
         handler.post(refresher);
+        if (webView != null) webView.onResume();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refresher);
+        if (webView != null) webView.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        // Salir de la app en modo privado: no queda rastro en el navegador.
+        if (NetPolicy.clearBrowserDataOnExit(privateMode)) clearBrowserData();
+        super.onDestroy();
     }
 
     private int dp(int v) {
@@ -132,15 +206,21 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Fondo redondeado reutilizable para tarjetas, chips y campos. */
+    private GradientDrawable rounded(int fill, int radiusDp, int stroke, int strokeDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(radiusDp));
+        if (strokeDp > 0) bg.setStroke(dp(strokeDp), stroke);
+        return bg;
+    }
+
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(DARK_CARD);
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), Color.parseColor("#333333"));
-        c.setBackground(bg);
+        c.setPadding(dp(18), dp(16), dp(18), dp(16));
+        c.setBackground(rounded(DARK_CARD, 20, CARD_STROKE, 1));
+        c.setElevation(dp(3));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(14);
@@ -148,69 +228,176 @@ public class MainActivity extends Activity {
         return c;
     }
 
+    /** Encabezado de tarjeta: ícono en círculo dorado suave + título. */
+    private View cardTitle(String icon, String title) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView badge = text(icon, 15, GOLD, true);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.parseColor("#2A2413"));
+        circle.setStroke(dp(1), Color.parseColor("#4A3F1D"));
+        badge.setBackground(circle);
+        row.addView(badge, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView t = text(title, 17, Color.WHITE, true);
+        t.setPadding(dp(12), 0, 0, 0);
+        row.addView(t);
+        return row;
+    }
+
+    private TextView hint(String s) {
+        TextView t = text(s, 13, GRAY_TEXT, false);
+        t.setPadding(0, dp(6), 0, 0);
+        t.setLineSpacing(dp(3), 1.05f);
+        return t;
+    }
+
+    private void styleInput(EditText input) {
+        input.setHintTextColor(Color.parseColor("#8E8E8E"));
+        input.setTextColor(Color.WHITE);
+        input.setTextSize(15);
+        input.setSingleLine(true);
+        input.setMinHeight(dp(52));
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        input.setBackground(rounded(Color.parseColor("#111111"), 14, CARD_STROKE, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        input.setLayoutParams(lp);
+    }
+
+    private void styleSwitch(Switch sw) {
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new ColorStateList(states,
+                new int[]{GOLD, Color.parseColor("#9E9E9E")}));
+        sw.setTrackTintList(new ColorStateList(states,
+                new int[]{Color.parseColor("#6B5716"), Color.parseColor("#3A3A3A")}));
+        sw.setMinHeight(dp(52));
+    }
+
     private Button goldButton(String label) {
         Button b = new Button(this);
         b.setText(label);
         b.setTextSize(16);
         b.setAllCaps(false);
-        b.setTextColor(GOLD);
-        b.setMinHeight(dp(52));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(DARK_CARD);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), GOLD);
-        b.setBackground(bg);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(GOLD_LIGHT);
+        b.setMinHeight(dp(56));
+        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        GradientDrawable bg = rounded(Color.parseColor("#211C0E"), 28,
+                Color.parseColor("#8A6D1F"), 1);
+        GradientDrawable mask = rounded(Color.WHITE, 28, Color.WHITE, 0);
+        b.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#55D4AF37")), bg, mask));
+        b.setStateListAnimator(null);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(12);
         b.setLayoutParams(lp);
         return b;
+    }
+
+    private String fmt(int n) {
+        return String.format(Locale.US, "%,d", n);
     }
 
     private View buildUi() {
         // Estructura: contenido con scroll arriba, pestañas discretas abajo.
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(Color.BLACK);
+        GradientDrawable pageBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#171410"), BG, Color.BLACK});
+        outer.setBackground(pageBg);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.BLACK);
+        mainScroll = scroll;
+        scroll.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(36), dp(22), dp(28));
+        root.setPadding(dp(22), dp(20), dp(22), dp(28));
         scroll.addView(root);
         outer.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView title = text("BLOK by EGX", 32, GOLD, true);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
+        // Encabezado: escudo + nombre, como una marca.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER);
+        header.setPadding(0, dp(8), 0, 0);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher_foreground);
+        logo.setContentDescription("Logo de NavBLOK");
+        header.addView(logo, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        TextView title = text("NavBLOK", 30, GOLD_LIGHT, true);
+        title.setIncludeFontPadding(true);
+        title.setPadding(dp(10), 0, 0, 0);
+        header.addView(title);
+        root.addView(header);
 
-        TextView subtitle = text("Sin anuncios en tus apps",
+        TextView subtitle = text("Navegador sin anuncios y descargador de videos, gratis",
                 14, GRAY_TEXT, false);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(6), 0, 0);
+        subtitle.setPadding(0, dp(4), 0, 0);
         root.addView(subtitle);
 
         homeSection = buildHome();
+        downloadSection = buildDownload();
         logSection = buildLog();
         settingsSection = buildSettings();
         root.addView(homeSection);
+        root.addView(downloadSection);
         root.addView(logSection);
         root.addView(settingsSection);
+
+        // El navegador va fuera del scroll: la página usa toda la pantalla.
+        browserSection = buildBrowser();
+        browserSection.setVisibility(View.GONE);
+        outer.addView(browserSection, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Pestañas abajo: acceso secundario, sin competir con Inicio.
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setBackgroundColor(Color.parseColor("#111111"));
-        tabs.setPadding(dp(8), dp(6), dp(8), dp(10));
-        tabHome = tabButton("Inicio", 0);
-        tabLog = tabButton("Registro", 1);
-        tabSettings = tabButton("Ajustes", 2);
+        tabs.setBackgroundColor(Color.parseColor("#121212"));
+        tabs.setElevation(dp(8));
+        tabs.setPadding(dp(10), dp(8), dp(10), dp(10));
+        tabHome = tabButton("⌂ Inicio", 0);
+        tabBrowser = tabButton("🌐 Navegador", 1);
+        tabDownload = tabButton("⬇ Descargar", 2);
+        tabLog = tabButton("☰ Registro", 3);
+        tabSettings = tabButton("⚙ Ajustes", 4);
         tabs.addView(tabHome);
+        tabs.addView(tabBrowser);
+        tabs.addView(tabDownload);
         tabs.addView(tabLog);
         tabs.addView(tabSettings);
         outer.addView(tabs);
+
+        // Respetar barra de estado y de navegación en pantallas altas:
+        // el título nunca queda bajo el reloj ni las pestañas bajo los gestos.
+        outer.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top, bottom, left, right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout());
+                top = bars.top; bottom = bars.bottom;
+                left = bars.left; right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            root.setPadding(dp(22) + left, dp(20) + top, dp(22) + right, dp(28));
+            browserSection.setPadding(dp(12) + left, dp(10) + top, dp(12) + right, dp(6));
+            tabs.setPadding(dp(10) + left, dp(8), dp(10) + right, dp(10) + bottom);
+            return Build.VERSION.SDK_INT >= 30
+                    ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
+        });
 
         showTab(0);
         refresh();
@@ -220,9 +407,10 @@ public class MainActivity extends Activity {
     private Button tabButton(String label, final int tab) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextSize(13);
+        b.setTextSize(12);
         b.setAllCaps(false);
-        b.setMinHeight(dp(44));
+        b.setMinHeight(dp(52));
+        b.setStateListAnimator(null);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp.leftMargin = dp(3);
@@ -233,23 +421,31 @@ public class MainActivity extends Activity {
     }
 
     private void styleTab(Button b, boolean selected) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(selected ? Color.parseColor("#262626") : Color.TRANSPARENT);
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-        b.setTextColor(selected ? GOLD : GRAY_TEXT);
+        GradientDrawable bg = selected
+                ? rounded(Color.parseColor("#2A2413"), 26,
+                        Color.parseColor("#8A6D1F"), 1)
+                : rounded(Color.TRANSPARENT, 26, Color.TRANSPARENT, 0);
+        GradientDrawable mask = rounded(Color.WHITE, 26, Color.WHITE, 0);
+        b.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#44D4AF37")), bg, mask));
+        b.setTextColor(selected ? GOLD_LIGHT : GRAY_TEXT);
         b.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
     }
 
     private void showTab(int tab) {
         currentTab = tab;
+        mainScroll.setVisibility(tab == 1 ? View.GONE : View.VISIBLE);
+        browserSection.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
         homeSection.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
-        logSection.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
-        settingsSection.setVisibility(tab == 2 ? View.VISIBLE : View.GONE);
+        downloadSection.setVisibility(tab == 2 ? View.VISIBLE : View.GONE);
+        logSection.setVisibility(tab == 3 ? View.VISIBLE : View.GONE);
+        settingsSection.setVisibility(tab == 4 ? View.VISIBLE : View.GONE);
         styleTab(tabHome, tab == 0);
-        styleTab(tabLog, tab == 1);
-        styleTab(tabSettings, tab == 2);
-        if (tab == 2 && !appsLoaded) loadApps();
+        styleTab(tabBrowser, tab == 1);
+        styleTab(tabDownload, tab == 2);
+        styleTab(tabLog, tab == 3);
+        styleTab(tabSettings, tab == 4);
+        if (tab == 4 && !appsLoaded) loadApps();
         lastUiState = "";
         refresh();
     }
@@ -259,22 +455,63 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        statusText = text("Apagado", 20, Color.WHITE, true);
-        statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(0, dp(28), 0, dp(16));
-        root.addView(statusText);
+        // Estado en una píldora con punto de color: verde bloqueando,
+        // ámbar en pausa, gris apagado. Se entiende de un vistazo.
+        statusChip = new LinearLayout(this);
+        statusChip.setOrientation(LinearLayout.HORIZONTAL);
+        statusChip.setGravity(Gravity.CENTER_VERTICAL);
+        statusChip.setPadding(dp(16), dp(9), dp(16), dp(9));
+        statusDot = text("●", 13, GRAY_TEXT, true);
+        statusChip.addView(statusDot);
+        statusText = text("Apagado", 17, Color.WHITE, true);
+        statusText.setPadding(dp(8), 0, 0, 0);
+        statusChip.addView(statusText);
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setGravity(Gravity.CENTER);
+        chipRow.setPadding(0, dp(24), 0, dp(20));
+        chipRow.addView(statusChip, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(chipRow);
 
+        // Botón principal con anillo exterior y sombra; se hunde al tocarlo.
+        FrameLayout toggleWrap = new FrameLayout(this);
+        LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(dp(252), dp(252));
+        wrapLp.gravity = Gravity.CENTER_HORIZONTAL;
+        toggleWrap.setLayoutParams(wrapLp);
+        toggleRing = new View(this);
+        toggleWrap.addView(toggleRing, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
         toggleButton = new Button(this);
-        toggleButton.setTextSize(22);
+        toggleButton.setTextSize(23);
         toggleButton.setTypeface(Typeface.DEFAULT_BOLD);
         toggleButton.setAllCaps(false);
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(dp(230), dp(230));
-        btnLp.gravity = Gravity.CENTER_HORIZONTAL;
+        toggleButton.setStateListAnimator(null);
+        toggleButton.setElevation(dp(10));
+        FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(dp(224), dp(224));
+        btnLp.gravity = Gravity.CENTER;
         toggleButton.setLayoutParams(btnLp);
         toggleButton.setOnClickListener(v -> onToggle());
-        root.addView(toggleButton);
+        toggleButton.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
+            } else if (e.getAction() == MotionEvent.ACTION_UP
+                    || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+            }
+            return false;
+        });
+        toggleWrap.addView(toggleButton);
+        root.addView(toggleWrap);
 
-        pauseButton = goldButton("Pausar 5 minutos");
+        toggleHint = text("Toca el botón para empezar a bloquear",
+                13, GRAY_TEXT, false);
+        toggleHint.setGravity(Gravity.CENTER);
+        toggleHint.setPadding(0, dp(14), 0, 0);
+        root.addView(toggleHint);
+
+        pauseButton = goldButton("⏸  Pausar 5 minutos");
         pauseButton.setVisibility(View.GONE);
         pauseButton.setOnClickListener(v -> {
             sendServiceAction(AdBlockVpnService.paused
@@ -284,39 +521,49 @@ public class MainActivity extends Activity {
         });
         root.addView(pauseButton);
 
-        // Contador: número grande de hoy, total chico.
-        todayText = text("0", 48, Color.WHITE, true);
+        // Contador en tarjeta: número grande de hoy, total abajo.
+        LinearLayout counterCard = card();
+        LinearLayout.LayoutParams counterLp =
+                (LinearLayout.LayoutParams) counterCard.getLayoutParams();
+        counterLp.topMargin = dp(22);
+        todayText = text("0", 56, Color.WHITE, true);
         todayText.setGravity(Gravity.CENTER);
-        todayText.setPadding(0, dp(28), 0, 0);
-        root.addView(todayText);
-        TextView todayLabel = text("anuncios bloqueados hoy", 14, GRAY_TEXT, false);
+        counterCard.addView(todayText);
+        TextView todayLabel = text("anuncios bloqueados hoy", 14, GOLD_LIGHT, true);
         todayLabel.setGravity(Gravity.CENTER);
-        root.addView(todayLabel);
-        totalText = text("En total: 0", 13, GRAY_TEXT, false);
+        counterCard.addView(todayLabel);
+        View divider = new View(this);
+        divider.setBackgroundColor(CARD_STROKE);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(14);
+        divLp.bottomMargin = dp(10);
+        counterCard.addView(divider, divLp);
+        totalText = text("En total: 0", 14, GRAY_TEXT, false);
         totalText.setGravity(Gravity.CENTER);
-        totalText.setPadding(0, dp(4), 0, 0);
-        root.addView(totalText);
+        counterCard.addView(totalText);
+        root.addView(counterCard);
 
-        // Avisos solo cuando importan, con acción clara.
-        warnText = text("", 14, Color.parseColor("#FFB300"), true);
-        warnText.setGravity(Gravity.CENTER);
-        warnText.setPadding(dp(8), dp(22), dp(8), 0);
-        warnText.setVisibility(View.GONE);
-        root.addView(warnText);
+        // Avisos solo cuando importan, en tarjeta ámbar amable con acción.
+        warnCard = card();
+        warnCard.setBackground(rounded(Color.parseColor("#241B08"), 20,
+                Color.parseColor("#8A6D1F"), 1));
+        warnCard.setVisibility(View.GONE);
+        warnText = text("", 14, Color.parseColor("#FFD54F"), true);
+        warnText.setLineSpacing(dp(3), 1.05f);
+        warnCard.addView(warnText);
         warnButton = goldButton("Abrir ajustes de red");
-        warnButton.setVisibility(View.GONE);
         warnButton.setOnClickListener(v -> openVpnOrNetworkSettings());
-        root.addView(warnButton);
+        warnCard.addView(warnButton);
+        root.addView(warnCard);
 
-        batteryHint = text("Tu teléfono puede cerrar la app sola. "
-                + "Permite que siga trabajando para que no deje de bloquear.",
-                13, GRAY_TEXT, false);
-        batteryHint.setGravity(Gravity.CENTER);
-        batteryHint.setPadding(dp(8), dp(22), dp(8), 0);
-        batteryHint.setVisibility(View.GONE);
-        root.addView(batteryHint);
+        batteryCard = card();
+        batteryCard.setVisibility(View.GONE);
+        batteryCard.addView(cardTitle("🔋", "Que no se cierre sola"));
+        batteryHint = hint("Tu teléfono puede cerrar la app sola. "
+                + "Permite que siga trabajando para que no deje de bloquear.");
+        batteryCard.addView(batteryHint);
         batteryButton = goldButton("Permitir que siga trabajando");
-        batteryButton.setVisibility(View.GONE);
         batteryButton.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -327,8 +574,440 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored2) {}
             }
         });
-        root.addView(batteryButton);
+        batteryCard.addView(batteryButton);
+        root.addView(batteryCard);
         return root;
+    }
+
+    // ---------- Navegador integrado: gratis, sin pagos, sin anuncios ----------
+    private Button navButton(String label, String description) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(17);
+        b.setAllCaps(false);
+        b.setTextColor(GOLD_LIGHT);
+        b.setContentDescription(description);
+        b.setStateListAnimator(null);
+        GradientDrawable bg = rounded(Color.parseColor("#211C0E"), 26,
+                Color.parseColor("#8A6D1F"), 1);
+        GradientDrawable mask = rounded(Color.WHITE, 26, Color.WHITE, 0);
+        b.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#55D4AF37")), bg, mask));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        lp.rightMargin = dp(6);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private LinearLayout buildBrowser() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), dp(10), dp(12), dp(6));
+
+        TextView title = text("Navegador NavBLOK", 20, GOLD_LIGHT, true);
+        root.addView(title);
+        browserCountText = text("🚫 0 anuncios bloqueados en el navegador",
+                13, GRAY_TEXT, false);
+        browserCountText.setPadding(0, dp(2), 0, dp(4));
+        root.addView(browserCountText);
+
+        LinearLayout privacyRow = new LinearLayout(this);
+        privacyRow.setOrientation(LinearLayout.HORIZONTAL);
+        privateButton = goldButton("🕶 Modo privado: apagado");
+        privateButton.setTextSize(14);
+        privateButton.setMinHeight(dp(52));
+        LinearLayout.LayoutParams privLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        privLp.topMargin = dp(6);
+        privLp.rightMargin = dp(6);
+        privateButton.setLayoutParams(privLp);
+        privateButton.setOnClickListener(v -> setPrivateMode(!privateMode));
+        privacyRow.addView(privateButton);
+        Button clearData = goldButton("🧹 Borrar datos");
+        clearData.setTextSize(14);
+        clearData.setMinHeight(dp(52));
+        clearData.setContentDescription("Borrar datos del navegador");
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        clearLp.topMargin = dp(6);
+        clearLp.leftMargin = dp(6);
+        clearData.setLayoutParams(clearLp);
+        clearData.setOnClickListener(v -> confirmClearBrowserData());
+        privacyRow.addView(clearData);
+        root.addView(privacyRow);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Button back = navButton("◀", "Atrás");
+        back.setOnClickListener(v -> { if (webView.canGoBack()) webView.goBack(); });
+        bar.addView(back);
+        Button forward = navButton("▶", "Adelante");
+        forward.setOnClickListener(v -> {
+            if (webView.canGoForward()) webView.goForward();
+        });
+        bar.addView(forward);
+        Button reload = navButton("⟳", "Recargar");
+        reload.setOnClickListener(v -> webView.reload());
+        bar.addView(reload);
+
+        urlInput = new EditText(this);
+        urlInput.setHint("Busca o escribe un sitio…");
+        styleInput(urlInput);
+        LinearLayout.LayoutParams urlLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        urlLp.topMargin = 0;
+        urlInput.setLayoutParams(urlLp);
+        urlInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        urlInput.setOnEditorActionListener((v, actionId, event) -> {
+            openBrowserInput();
+            return true;
+        });
+        bar.addView(urlInput);
+
+        Button go = navButton("Ir", "Ir a la dirección");
+        LinearLayout.LayoutParams goLp = (LinearLayout.LayoutParams) go.getLayoutParams();
+        goLp.rightMargin = 0;
+        goLp.leftMargin = dp(6);
+        go.setOnClickListener(v -> openBrowserInput());
+        bar.addView(go);
+        root.addView(bar);
+
+        browserProgress = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        browserProgress.setMax(100);
+        browserProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(4));
+        progLp.topMargin = dp(8);
+        browserProgress.setLayoutParams(progLp);
+        root.addView(browserProgress);
+
+        webView = new WebView(this);
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        ws.setMediaPlaybackRequiresUserGesture(true);
+        if (Build.VERSION.SDK_INT >= 26) ws.setSafeBrowsingEnabled(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        if (Build.VERSION.SDK_INT >= 21) {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
+        }
+        webView.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams webLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        webLp.topMargin = dp(10);
+        webView.setLayoutParams(webLp);
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int progress) {
+                browserProgress.setProgress(progress);
+                browserProgress.setVisibility(
+                        progress >= 100 ? View.GONE : View.VISIBLE);
+            }
+        });
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view,
+                                                    WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                String scheme = request.getUrl().getScheme();
+                if ("http".equals(scheme) || "https".equals(scheme)) return false;
+                // Enlaces externos (tel:, whatsapp:, market:, intent:) se
+                // abren en su app si existe; si no, se ignoran sin romper.
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) {
+                    Toast.makeText(MainActivity.this,
+                            "No hay app para abrir ese enlace",
+                            Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                String host = NetPolicy.browserHost(url);
+                boolean inList = host != null && BlockList.get().isBlocked(host);
+                if (NetPolicy.shouldBlockBrowserRequest(
+                        url, request.isForMainFrame(), inList)) {
+                    browserBlocked++;
+                    runOnUiThread(() -> browserCountText.setText(
+                            "🚫 " + fmt(browserBlocked)
+                            + " anuncios bloqueados en el navegador"));
+                    // Respuesta vacía: el anuncio simplemente no carga.
+                    return new WebResourceResponse("text/plain", "utf-8",
+                            new java.io.ByteArrayInputStream(new byte[0]));
+                }
+                return null;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (url != null && !url.startsWith("data:")
+                        && !url.equals("about:blank")) {
+                    urlInput.setText(url);
+                }
+            }
+        });
+        // Descargas: se pasan al gestor del teléfono, nunca se ejecutan aquí.
+        webView.setDownloadListener((url, userAgent, contentDisposition,
+                                     mimeType, contentLength) -> {
+            try {
+                android.app.DownloadManager dm =
+                        getSystemService(android.app.DownloadManager.class);
+                android.app.DownloadManager.Request req =
+                        new android.app.DownloadManager.Request(Uri.parse(url));
+                req.setNotificationVisibility(
+                        android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setMimeType(mimeType);
+                if (dm != null) {
+                    dm.enqueue(req);
+                    Toast.makeText(this, "Descargando… revisa tus notificaciones",
+                            Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception ignored) {
+                Toast.makeText(this, "No se pudo descargar ese archivo",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        loadBrowserHome();
+        root.addView(webView);
+        return root;
+    }
+
+    private void loadBrowserHome() {
+        String home = "<html><head><meta name='viewport' "
+                + "content='width=device-width, initial-scale=1'></head>"
+                + "<body style='background:#0B0B0B;color:#fff;"
+                + "font-family:sans-serif;text-align:center;padding:48px 24px'>"
+                + "<h1 style='color:#F2D57E'>Navegador NavBLOK</h1>"
+                + "<p style='color:#C9C9C9'>Navega sin anuncios ni rastreadores."
+                + "<br>100% gratis, sin pagos.</p>"
+                + (privateMode
+                    ? "<p style='color:#F2D57E'>🕶 Modo privado encendido: "
+                      + "no se guarda historial, cookies ni caché. Al salir "
+                      + "se borra todo.</p>"
+                    : "")
+                + "<p style='color:#8E8E8E'>Escribe arriba un sitio o lo que "
+                + "quieras buscar.</p></body></html>";
+        webView.loadDataWithBaseURL("about:blank", home,
+                "text/html", "utf-8", null);
+        if (urlInput != null) urlInput.setText("");
+    }
+
+    /** Borra cookies, historial, caché, formularios y almacenamiento web. */
+    private void clearBrowserData() {
+        try {
+            if (webView != null) {
+                webView.clearCache(true);
+                webView.clearHistory();
+                webView.clearFormData();
+                webView.clearSslPreferences();
+            }
+            android.webkit.CookieManager cm =
+                    android.webkit.CookieManager.getInstance();
+            cm.removeAllCookies(null);
+            cm.flush();
+            android.webkit.WebStorage.getInstance().deleteAllData();
+        } catch (Exception ignored) {}
+    }
+
+    private void confirmClearBrowserData() {
+        new AlertDialog.Builder(this)
+                .setTitle("Borrar datos del navegador")
+                .setMessage("Se borran cookies, historial, caché y datos "
+                        + "de sitios del navegador NavBLOK. "
+                        + "Tu contador y ajustes no se tocan.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Borrar", (d, w) -> {
+                    clearBrowserData();
+                    loadBrowserHome();
+                    Toast.makeText(this, "Datos del navegador borrados",
+                            Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    /**
+     * Modo privado: al entrar y al salir se limpia todo; mientras está
+     * encendido no se usa caché en disco ni almacenamiento web, así que
+     * no queda historial, cookies ni caché guardados.
+     */
+    private void setPrivateMode(boolean on) {
+        privateMode = on;
+        clearBrowserData();
+        if (webView != null) {
+            WebSettings ws = webView.getSettings();
+            ws.setDomStorageEnabled(NetPolicy.browserSavesData(on));
+            ws.setCacheMode(on ? WebSettings.LOAD_NO_CACHE
+                    : WebSettings.LOAD_DEFAULT);
+            android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+            if (Build.VERSION.SDK_INT >= 21) {
+                android.webkit.CookieManager.getInstance()
+                        .setAcceptThirdPartyCookies(webView, false);
+            }
+        }
+        if (privateButton != null) {
+            privateButton.setText(on ? "🕶 Modo privado: encendido"
+                    : "🕶 Modo privado: apagado");
+        }
+        loadBrowserHome();
+        Toast.makeText(this, on
+                ? "Modo privado encendido: no se guarda nada"
+                : "Modo privado apagado: datos borrados",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void openBrowserInput() {
+        String url = NetPolicy.normalizeBrowserInput(
+                urlInput.getText().toString(), Prefs.searchIndex(this));
+        if (url == null) {
+            Toast.makeText(this, "Escribe un sitio o una búsqueda",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        webView.loadUrl(url);
+    }
+
+    /** Descarga si es archivo directo público; si no, avisa en simple. */
+    private void startDownload(String url) {
+        int decision = NetPolicy.downloadDecision(url);
+        if (decision == NetPolicy.DOWNLOAD_SOCIAL) {
+            Toast.makeText(this,
+                    "Ese enlace no deja descargar directo. "
+                    + "Pega el enlace directo del video.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (decision != NetPolicy.DOWNLOAD_DIRECT) {
+            Toast.makeText(this,
+                    "Ese enlace no es un video directo. "
+                    + "Pega un enlace que termine en .mp4 o .webm.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        String fileName = NetPolicy.directVideoFileName(url);
+        try {
+            android.app.DownloadManager dm =
+                    getSystemService(android.app.DownloadManager.class);
+            android.app.DownloadManager.Request req =
+                    new android.app.DownloadManager.Request(Uri.parse(url));
+            req.setTitle(fileName);
+            req.setMimeType(fileName.endsWith(".webm")
+                    ? "video/webm" : "video/mp4");
+            req.setNotificationVisibility(
+                    android.app.DownloadManager.Request
+                            .VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(
+                    android.os.Environment.DIRECTORY_DOWNLOADS, fileName);
+            if (dm == null) throw new IllegalStateException("sin gestor");
+            dm.enqueue(req);
+            Toast.makeText(this,
+                    "Descargando " + fileName + "… quedará en Descargas",
+                    Toast.LENGTH_LONG).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, "No se pudo descargar. Revisa el enlace.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * Compartir desde otra app: abre Descargar con el enlace puesto y
+     * descarga automático solo si es archivo directo público.
+     */
+    private void handleShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action)
+                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        String shared = null;
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            java.util.ArrayList<CharSequence> list =
+                    intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT);
+            if (list != null) {
+                for (CharSequence item : list) {
+                    if (item != null) { shared = item.toString(); break; }
+                }
+            }
+        }
+        if (shared == null) shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (shared == null) {
+            CharSequence cs = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (cs != null) shared = cs.toString();
+        }
+        String url = NetPolicy.extractFirstUrl(shared);
+        showTab(2);
+        if (url == null) {
+            Toast.makeText(this, "No venía ningún enlace en lo compartido.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (downloadInput != null) downloadInput.setText(url);
+        startDownload(url);
+    }
+
+    // ---------- Descargar: solo video directo y público, gratis ----------
+    private LinearLayout buildDownload() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout card = card();
+        card.addView(cardTitle("⬇", "Descargar video"));
+        card.addView(hint("Pega el enlace directo de un video (mp4 o webm), "
+                + "o comparte el video desde otra app y elige NavBLOK. "
+                + "y se guarda en Descargas de tu teléfono. "
+                + "100% gratis, sin pagos."));
+        downloadInput = new EditText(this);
+        final EditText input = downloadInput;
+        input.setHint("Pega aquí el enlace del video…");
+        styleInput(input);
+        card.addView(input);
+        Button download = goldButton("⬇  Descargar");
+        download.setOnClickListener(v ->
+                startDownload(input.getText().toString().trim()));
+        card.addView(download);
+        root.addView(card);
+
+        LinearLayout note = card();
+        note.addView(cardTitle("ℹ", "Lo que sí y lo que no"));
+        note.addView(hint("Sí: videos públicos con enlace directo mp4/webm.\n"
+                + "No: historias, videos privados ni enlaces de Instagram, "
+                + "TikTok, Facebook o X que no dejan descargar directo. "
+                + "NavBLOK no inicia sesión en tus cuentas ni salta protecciones."));
+        root.addView(note);
+        return root;
+    }
+
+    /** Cajita de estadística: número grande + etiqueta chica. */
+    private TextView statBox(LinearLayout row, String label) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(6), dp(12), dp(6), dp(12));
+        box.setBackground(rounded(Color.parseColor("#111111"), 16, CARD_STROKE, 1));
+        TextView value = text("0", 24, GOLD_LIGHT, true);
+        value.setGravity(Gravity.CENTER);
+        box.addView(value);
+        TextView name = text(label, 12, GRAY_TEXT, false);
+        name.setGravity(Gravity.CENTER);
+        box.addView(name);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = dp(4);
+        lp.rightMargin = dp(4);
+        row.addView(box, lp);
+        return value;
     }
 
     // ---------- Registro y estadísticas ----------
@@ -337,15 +1016,18 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout statsCard = card();
-        statsCard.addView(text("Cuánto ha bloqueado", 16, GOLD, true));
-        weekText = text("", 15, Color.WHITE, false);
-        weekText.setPadding(0, dp(8), 0, 0);
-        weekText.setLineSpacing(dp(3), 1.0f);
-        statsCard.addView(weekText);
+        statsCard.addView(cardTitle("📊", "Cuánto ha bloqueado"));
+        LinearLayout statRow = new LinearLayout(this);
+        statRow.setOrientation(LinearLayout.HORIZONTAL);
+        statRow.setPadding(0, dp(14), 0, 0);
+        statToday = statBox(statRow, "Hoy");
+        statWeek = statBox(statRow, "Semana");
+        statTotal = statBox(statRow, "Total");
+        statsCard.addView(statRow);
         root.addView(statsCard);
 
         LinearLayout topCard = card();
-        topCard.addView(text("Lo que más se bloquea", 16, GOLD, true));
+        topCard.addView(cardTitle("🏆", "Lo que más se bloquea"));
         topText = text("Todavía nada.", 13, GRAY_TEXT, false);
         topText.setTypeface(Typeface.MONOSPACE);
         topText.setPadding(0, dp(8), 0, 0);
@@ -353,16 +1035,11 @@ public class MainActivity extends Activity {
         root.addView(topCard);
 
         LinearLayout logCard = card();
-        logCard.addView(text("Actividad reciente", 16, GOLD, true));
-        TextView logHint = text("🚫 bloqueado   ·   ✓ permitido", 12, GRAY_TEXT, false);
-        logHint.setPadding(0, dp(4), 0, 0);
-        logCard.addView(logHint);
+        logCard.addView(cardTitle("🕘", "Actividad reciente"));
+        logCard.addView(hint("🚫 bloqueado   ·   ✓ permitido"));
         logSearch = new EditText(this);
-        logSearch.setHint("Buscar un sitio…");
-        logSearch.setHintTextColor(GRAY_TEXT);
-        logSearch.setTextColor(Color.WHITE);
-        logSearch.setTextSize(14);
-        logSearch.setSingleLine(true);
+        logSearch.setHint("🔍  Buscar un sitio…");
+        styleInput(logSearch);
         logSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
@@ -402,10 +1079,8 @@ public class MainActivity extends Activity {
 
         // Listas
         LinearLayout listCard = card();
-        listCard.addView(text("Listas", 16, GOLD, true));
-        TextView listHint = text("Los sitios de anuncios que se bloquean. Se actualizan solas cada semana.", 12, GRAY_TEXT, false);
-        listHint.setPadding(0, dp(4), 0, 0);
-        listCard.addView(listHint);
+        listCard.addView(cardTitle("📋", "Listas"));
+        listCard.addView(hint("Los sitios de anuncios que se bloquean. Se actualizan solas cada semana."));
         listInfoText = text("", 13, GRAY_TEXT, false);
         listInfoText.setPadding(0, dp(8), 0, 0);
         listInfoText.setLineSpacing(dp(3), 1.0f);
@@ -427,16 +1102,11 @@ public class MainActivity extends Activity {
 
         // Lista blanca
         LinearLayout whiteCard = card();
-        whiteCard.addView(text("Lista blanca", 16, GOLD, true));
-        TextView whiteHint = text("Sitios que nunca se bloquean, por si alguno deja de cargar.", 12, GRAY_TEXT, false);
-        whiteHint.setPadding(0, dp(4), 0, 0);
-        whiteCard.addView(whiteHint);
+        whiteCard.addView(cardTitle("✅", "Lista blanca"));
+        whiteCard.addView(hint("Sitios que nunca se bloquean, por si alguno deja de cargar."));
         whitelistInput = new EditText(this);
         whitelistInput.setHint("Escribe un sitio, ej. ejemplo.com");
-        whitelistInput.setHintTextColor(GRAY_TEXT);
-        whitelistInput.setTextColor(Color.WHITE);
-        whitelistInput.setTextSize(14);
-        whitelistInput.setSingleLine(true);
+        styleInput(whitelistInput);
         whiteCard.addView(whitelistInput);
         Button addWhite = goldButton("Agregar");
         addWhite.setOnClickListener(v -> {
@@ -459,11 +1129,8 @@ public class MainActivity extends Activity {
 
         // Apps excluidas
         LinearLayout appsCard = card();
-        appsCard.addView(text("Apps excluidas", 16, GOLD, true));
-        TextView appsHint = text("Enciende las apps que no quieres que se filtren, por si alguna deja de funcionar.",
-                12, GRAY_TEXT, false);
-        appsHint.setPadding(0, dp(4), 0, 0);
-        appsCard.addView(appsHint);
+        appsCard.addView(cardTitle("📱", "Apps excluidas"));
+        appsCard.addView(hint("Enciende las apps que no quieres que se filtren, por si alguna deja de funcionar."));
         appsBox = new LinearLayout(this);
         appsBox.setOrientation(LinearLayout.VERTICAL);
         appsCard.addView(appsBox);
@@ -471,25 +1138,41 @@ public class MainActivity extends Activity {
 
         // DNS upstream
         LinearLayout dnsCard = card();
-        dnsCard.addView(text("Servidor DNS", 16, GOLD, true));
-        TextView dnsHint = text("Quién responde cuando una app busca un sitio. Si no sabes, deja Cloudflare.", 12, GRAY_TEXT, false);
-        dnsHint.setPadding(0, dp(4), 0, 0);
-        dnsCard.addView(dnsHint);
+        dnsCard.addView(cardTitle("🌐", "Servidor DNS"));
+        dnsCard.addView(hint("Quién responde cuando una app busca un sitio. Si no sabes, deja Cloudflare."));
         dnsBox = new LinearLayout(this);
         dnsBox.setOrientation(LinearLayout.VERTICAL);
         dnsCard.addView(dnsBox);
         buildDnsOptions();
         root.addView(dnsCard);
 
+        // Navegador: buscador, anti-rastreo y borrado de datos
+        LinearLayout browserCard = card();
+        browserCard.addView(cardTitle("🧭", "Navegador"));
+        browserCard.addView(hint("Buscador cuando escribes texto en el "
+                + "navegador. El anti-rastreo ya viene encendido: la lista "
+                + "de bloqueo frena rastreadores y las cookies de terceros "
+                + "están apagadas. En la pestaña Navegador está el modo "
+                + "privado, que no guarda historial, cookies ni caché."));
+        searchBox = new LinearLayout(this);
+        searchBox.setOrientation(LinearLayout.VERTICAL);
+        browserCard.addView(searchBox);
+        buildSearchOptions();
+        Button clearBrowser = goldButton("🧹 Borrar datos del navegador");
+        clearBrowser.setOnClickListener(v -> confirmClearBrowserData());
+        browserCard.addView(clearBrowser);
+        root.addView(browserCard);
+
         // Arranque automático
         LinearLayout bootCard = card();
         LinearLayout bootRow = new LinearLayout(this);
         bootRow.setOrientation(LinearLayout.HORIZONTAL);
         bootRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView bootLabel = text("Encender al reiniciar", 15, Color.WHITE, false);
+        TextView bootLabel = text("⏻  Encender al reiniciar", 16, Color.WHITE, true);
         bootRow.addView(bootLabel, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         autoStartSwitch = new Switch(this);
+        styleSwitch(autoStartSwitch);
         autoStartSwitch.setChecked(Prefs.autoStart(this));
         autoStartSwitch.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setAutoStart(this, checked);
@@ -501,17 +1184,15 @@ public class MainActivity extends Activity {
         });
         bootRow.addView(autoStartSwitch);
         bootCard.addView(bootRow);
-        TextView bootHint = text("Al prender tu teléfono, el bloqueador se enciende solo.", 12, GRAY_TEXT, false);
-        bootHint.setPadding(0, dp(4), 0, 0);
-        bootCard.addView(bootHint);
+        bootCard.addView(hint("Al prender tu teléfono, el bloqueador se enciende solo."));
         root.addView(bootCard);
 
-        // Aviso: bloqueo sin VPN corta el internet al apagar BLOK
+        // Aviso: bloqueo sin VPN corta el internet al apagar NavBLOK
         LinearLayout netCard = card();
-        netCard.addView(text("Si se va el internet", 16, GOLD, true));
-        TextView netHint = text("En Ajustes del teléfono \u2192 VPN \u2192 BLOK by EGX, "
+        netCard.addView(cardTitle("📶", "Si se va el internet"));
+        TextView netHint = text("En Ajustes del teléfono \u2192 VPN \u2192 NavBLOK, "
                 + "NO actives \u201cBloquear conexiones sin VPN\u201d: si está activo, "
-                + "al apagar BLOK tu teléfono se queda sin internet. "
+                + "al apagar NavBLOK tu teléfono se queda sin internet. "
                 + "Déjalo apagado.", 12, GRAY_TEXT, false);
         netHint.setPadding(0, dp(4), 0, 0);
         netHint.setLineSpacing(dp(3), 1.0f);
@@ -523,11 +1204,8 @@ public class MainActivity extends Activity {
 
         // Reinicio de contador
         LinearLayout counterCard = card();
-        counterCard.addView(text("Contador", 16, GOLD, true));
-        TextView counterHint = text("Pone en cero los contadores de anuncios bloqueados.",
-                12, GRAY_TEXT, false);
-        counterHint.setPadding(0, dp(4), 0, 0);
-        counterCard.addView(counterHint);
+        counterCard.addView(cardTitle("🔢", "Contador"));
+        counterCard.addView(hint("Pone en cero los contadores de anuncios bloqueados."));
         Button resetCounter = goldButton("Reiniciar contador");
         resetCounter.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Reiniciar contador")
@@ -547,15 +1225,25 @@ public class MainActivity extends Activity {
 
         // Acerca de / Creador, al final de Ajustes.
         LinearLayout aboutCard = card();
+        ImageView aboutLogo = new ImageView(this);
+        aboutLogo.setImageResource(R.drawable.ic_launcher_foreground);
+        aboutLogo.setContentDescription("Logo de NavBLOK");
+        LinearLayout.LayoutParams aboutLogoLp =
+                new LinearLayout.LayoutParams(dp(64), dp(64));
+        aboutLogoLp.gravity = Gravity.CENTER_HORIZONTAL;
+        aboutLogo.setLayoutParams(aboutLogoLp);
+        aboutCard.addView(aboutLogo);
         TextView aboutTitle = text("Acerca de", 13, GOLD, true);
         aboutTitle.setGravity(Gravity.CENTER);
         aboutCard.addView(aboutTitle);
         TextView about = text(
-                "BLOK by EGX" + "\n" + "Creador: Edgar Giovani Escamilla" + "\n"
+                "NavBLOK" + "\n" + "Navegador sin anuncios y descargador de videos, gratis" + "\n"
+                + "Bloqueador de anuncios para todo el teléfono" + "\n"
+                + "Creador: Edgar Giovani Escamilla" + "\n"
                 + "Proyecto personal en desarrollo." + "\n"
                 + "Desarrollado en Java para Android" + "\n"
                 + "(Android SDK \u00b7 VpnService)" + "\n"
-                + "Versi\u00f3n 2.5",
+                + "Versi\u00f3n 2.6.1",
                 12, GRAY_TEXT, false);
         about.setGravity(Gravity.CENTER);
         about.setPadding(0, dp(8), 0, 0);
@@ -565,6 +1253,31 @@ public class MainActivity extends Activity {
         return root;
     }
 
+    private void buildSearchOptions() {
+        searchBox.removeAllViews();
+        int selected = Prefs.searchIndex(this);
+        for (int i = 0; i < Prefs.SEARCH_NAMES.length; i++) {
+            final int idx = i;
+            Button b = goldButton((i == selected ? "● " : "○ ")
+                    + Prefs.SEARCH_NAMES[i]);
+            if (i == selected) {
+                b.setTextColor(Color.BLACK);
+                GradientDrawable bg = new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{GOLD_LIGHT, GOLD});
+                bg.setCornerRadius(dp(28));
+                b.setBackground(bg);
+            }
+            b.setOnClickListener(v -> {
+                Prefs.setSearchIndex(this, idx);
+                buildSearchOptions();
+                Toast.makeText(this, "Buscador: " + Prefs.SEARCH_NAMES[idx],
+                        Toast.LENGTH_SHORT).show();
+            });
+            searchBox.addView(b);
+        }
+    }
+
     private void buildDnsOptions() {
         dnsBox.removeAllViews();
         int selected = Prefs.dnsIndex(this);
@@ -572,6 +1285,17 @@ public class MainActivity extends Activity {
             final int idx = i;
             Button b = goldButton((i == selected ? "● " : "○ ") + Prefs.DNS_NAMES[i]
                     + "  (" + Prefs.DNS_SERVERS[i][0] + ")");
+            if (i == selected) {
+                // El elegido se ve lleno de dorado, imposible confundirlo.
+                GradientDrawable sel = new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{GOLD_LIGHT, GOLD});
+                sel.setCornerRadius(dp(28));
+                GradientDrawable mask = rounded(Color.WHITE, 28, Color.WHITE, 0);
+                b.setBackground(new RippleDrawable(
+                        ColorStateList.valueOf(Color.parseColor("#55000000")), sel, mask));
+                b.setTextColor(Color.BLACK);
+            }
             b.setOnClickListener(v -> {
                 Prefs.setDnsIndex(this, idx);
                 buildDnsOptions();
@@ -603,7 +1327,8 @@ public class MainActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             Button remove = new Button(this);
             remove.setText("Quitar");
-            remove.setTextSize(12);
+            remove.setTextSize(13);
+            remove.setMinHeight(dp(52));
             remove.setAllCaps(false);
             remove.setTextColor(RED);
             remove.setBackgroundColor(Color.TRANSPARENT);
@@ -642,11 +1367,13 @@ public class MainActivity extends Activity {
                     LinearLayout row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(0, dp(4), 0, 0);
-                    TextView label = text(app[0], 13, Color.WHITE, false);
+                    row.setPadding(dp(4), dp(2), 0, dp(2));
+                    row.setMinimumHeight(dp(52));
+                    TextView label = text(app[0], 15, Color.WHITE, false);
                     row.addView(label, new LinearLayout.LayoutParams(
                             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                     Switch sw = new Switch(this);
+                    styleSwitch(sw);
                     sw.setChecked(excluded.contains(app[1]));
                     final String pkg = app[1];
                     sw.setOnCheckedChangeListener((b, checked) -> {
@@ -670,18 +1397,18 @@ public class MainActivity extends Activity {
     private void showWelcome() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.BLACK);
+        box.setBackground(rounded(BG, 24, Color.parseColor("#8A6D1F"), 1));
         box.setPadding(dp(24), dp(24), dp(24), dp(20));
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher_foreground);
-        logo.setContentDescription("Logo de BLOK by EGX");
+        logo.setContentDescription("Logo de NavBLOK");
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(110), dp(110));
         logoLp.gravity = Gravity.CENTER_HORIZONTAL;
         logo.setLayoutParams(logoLp);
         box.addView(logo);
 
-        TextView title = text("Bienvenido a BLOK by EGX", 24, GOLD, true);
+        TextView title = text("Bienvenido a NavBLOK", 24, GOLD, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(10), 0, 0);
         box.addView(title);
@@ -689,7 +1416,9 @@ public class MainActivity extends Activity {
         TextView body = text(
                 "Hola, soy Edgar. Este proyecto surgió porque no me gustaban "
                 + "los anuncios que me salían en el teléfono, así que decidí "
-                + "hacer mi propia app para bloquearlos.\n\n"
+                + "hacer mi propia app para bloquearlos. Hoy es navegador "
+                + "sin anuncios y descargador de videos, gratis, y bloquea "
+                + "anuncios en todo el teléfono.\n\n"
                 + "Es un proyecto personal en desarrollo, hecho por "
                 + "Edgar Giovani Escamilla. Desarrollada en Java para Android "
                 + "(Android SDK · VpnService). Agradezco tu apoyo probándola; "
@@ -725,10 +1454,14 @@ public class MainActivity extends Activity {
 
         Button start = goldButton("Empezar");
         start.setTextColor(Color.BLACK);
-        GradientDrawable startBg = new GradientDrawable();
-        startBg.setColor(GOLD);
-        startBg.setCornerRadius(dp(12));
-        start.setBackground(startBg);
+        GradientDrawable startBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{GOLD_LIGHT, GOLD});
+        startBg.setCornerRadius(dp(28));
+        GradientDrawable startMask = rounded(Color.WHITE, 28, Color.WHITE, 0);
+        start.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#55000000")),
+                startBg, startMask));
         start.setTypeface(Typeface.DEFAULT_BOLD);
         start.setOnClickListener(v -> {
             Prefs.setWelcomed(this);
@@ -738,7 +1471,8 @@ public class MainActivity extends Activity {
 
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.black);
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         }
     }
 
@@ -824,15 +1558,27 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean privateDnsActive() {
+    /**
+     * true solo si el DNS privado está en modo servidor especificado
+     * (hostname/estricto), que sí se salta el filtro. En Automático
+     * isPrivateDnsActive() puede dar true por DoT oportunista, pero las
+     * consultas siguen cayendo al DNS de la VPN local: no avisar.
+     */
+    private boolean privateDnsBypasses() {
         if (Build.VERSION.SDK_INT < 28) return false;
         try {
+            String mode = Settings.Global.getString(
+                    getContentResolver(), "private_dns_mode");
+            String serverName = null;
             ConnectivityManager cm = getSystemService(ConnectivityManager.class);
-            if (cm == null) return false;
-            Network net = cm.getActiveNetwork();
-            if (net == null) return false;
-            LinkProperties lp = cm.getLinkProperties(net);
-            return lp != null && lp.isPrivateDnsActive();
+            if (cm != null) {
+                Network net = cm.getActiveNetwork();
+                if (net != null) {
+                    LinkProperties lp = cm.getLinkProperties(net);
+                    if (lp != null) serverName = lp.getPrivateDnsServerName();
+                }
+            }
+            return NetPolicy.shouldWarnPrivateDns(mode, serverName);
         } catch (Exception ignored) {
             return false;
         }
@@ -857,9 +1603,9 @@ public class MainActivity extends Activity {
         int week = Stats.weekCount(this);
         int total = Stats.totalCount(this);
         String top = Stats.topBlocked(this, 10);
-        String log = currentTab == 1 ? logString() : "";
-        String info = currentTab == 2 ? listInfo() : "";
-        boolean privDns = on && privateDnsActive();
+        String log = currentTab == 3 ? logString() : "";
+        String info = currentTab == 4 ? listInfo() : "";
+        boolean privDns = on && privateDnsBypasses();
         boolean lockdown = AdBlockVpnService.lockdownEnabled;
         PowerManager pm = getSystemService(PowerManager.class);
         boolean battOk = pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
@@ -869,44 +1615,78 @@ public class MainActivity extends Activity {
         if (state.equals(lastUiState)) return;
         lastUiState = state;
 
+        // Estado con color claro: verde bloqueando, ámbar pausa, gris apagado.
+        int stateColor = paused ? AMBER : (on ? GREEN : GRAY_TEXT);
         statusText.setText(paused ? "En pausa · vuelve solo en 5 minutos"
                 : (on ? "Bloqueando" : "Apagado"));
-        statusText.setTextColor(on || paused ? GOLD : Color.WHITE);
+        statusText.setTextColor(Color.WHITE);
+        statusDot.setTextColor(stateColor);
+        statusChip.setBackground(rounded(
+                paused ? Color.parseColor("#2A1F05")
+                        : (on ? Color.parseColor("#0E2413")
+                              : Color.parseColor("#1E1E1E")),
+                28, stateColor, 1));
+        statusChip.setContentDescription(statusText.getText());
+
+        // Botón principal: dorado brillante encendido, ámbar en pausa,
+        // oscuro con anillo dorado apagado.
         toggleButton.setText(on || paused ? "APAGAR" : "ENCENDER");
-        GradientDrawable bg = new GradientDrawable();
+        GradientDrawable bg;
+        if (on || paused) {
+            bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    paused ? new int[]{Color.parseColor("#FFD54F"), AMBER}
+                           : new int[]{GOLD_LIGHT, GOLD_DARK});
+        } else {
+            bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.parseColor("#262626"),
+                              Color.parseColor("#141414")});
+        }
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(on ? GOLD : Color.parseColor("#1E1E1E"));
-        bg.setStroke(dp(3), GOLD);
-        toggleButton.setBackground(bg);
-        toggleButton.setTextColor(on ? Color.BLACK : GOLD);
+        bg.setStroke(dp(2), on || paused ? GOLD_LIGHT : GOLD);
+        GradientDrawable toggleMask = new GradientDrawable();
+        toggleMask.setShape(GradientDrawable.OVAL);
+        toggleMask.setColor(Color.WHITE);
+        toggleButton.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#44000000")), bg, toggleMask));
+        toggleButton.setTextColor(on || paused ? Color.BLACK : GOLD_LIGHT);
+        toggleButton.setContentDescription(on || paused
+                ? "Apagar el bloqueador" : "Encender el bloqueador");
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), paused ? AMBER
+                : (on ? Color.parseColor("#7A5F14")
+                      : Color.parseColor("#4A3F1D")));
+        toggleRing.setBackground(ring);
+        toggleHint.setText(paused
+                ? "Está en pausa, se reanuda solo en 5 minutos"
+                : (on ? "Tus apps están protegidas de anuncios"
+                      : "Toca el botón para empezar a bloquear"));
         pauseButton.setVisibility(on || paused ? View.VISIBLE : View.GONE);
-        pauseButton.setText(paused ? "Seguir bloqueando" : "Pausar 5 minutos");
-        todayText.setText(String.valueOf(today));
-        totalText.setText("En total: " + total);
+        pauseButton.setText(paused ? "▶  Seguir bloqueando" : "⏸  Pausar 5 minutos");
+        todayText.setText(fmt(today));
+        totalText.setText("En total: " + fmt(total));
         if (lockdown) {
             warnText.setText("⚠ Tienes activo \u201cBloquear conexiones sin VPN\u201d. "
-                    + "Apágalo en Ajustes \u2192 VPN \u2192 BLOK by EGX, "
-                    + "o te quedas sin internet al apagar BLOK.");
-            warnText.setVisibility(View.VISIBLE);
+                    + "Apágalo en Ajustes \u2192 VPN \u2192 NavBLOK, "
+                    + "o te quedas sin internet al apagar NavBLOK.");
             warnButton.setText("Abrir ajustes de VPN");
-            warnButton.setVisibility(View.VISIBLE);
+            warnCard.setVisibility(View.VISIBLE);
         } else if (privDns) {
-            warnText.setText("⚠ El DNS privado de tu teléfono está activo "
+            warnText.setText("⚠ Tienes un servidor puesto en DNS privado "
                     + "y se salta el bloqueo. Ponlo en Automático.");
-            warnText.setVisibility(View.VISIBLE);
             warnButton.setText("Abrir ajustes de red");
-            warnButton.setVisibility(View.VISIBLE);
+            warnCard.setVisibility(View.VISIBLE);
         } else {
-            warnText.setVisibility(View.GONE);
-            warnButton.setVisibility(View.GONE);
+            warnCard.setVisibility(View.GONE);
         }
-        batteryHint.setVisibility(battOk ? View.GONE : View.VISIBLE);
-        batteryButton.setVisibility(battOk ? View.GONE : View.VISIBLE);
+        batteryCard.setVisibility(battOk ? View.GONE : View.VISIBLE);
 
-        weekText.setText("Hoy: " + today + "\nEsta semana: " + week
-                + "\nEn total: " + total);
+        statToday.setText(fmt(today));
+        statWeek.setText(fmt(week));
+        statTotal.setText(fmt(total));
         topText.setText(top.isEmpty() ? "Todavía nada." : top);
         logText.setText(log.isEmpty() ? "Nada por aquí todavía. Enciende el bloqueador." : log);
-        if (currentTab == 2) listInfoText.setText(info);
+        if (currentTab == 4) listInfoText.setText(info);
     }
 }

@@ -36,6 +36,18 @@ public final class Prefs {
         return DNS_SERVERS[dnsIndex(ctx)];
     }
 
+    // ---- Buscador del navegador integrado ----
+    public static final String[] SEARCH_NAMES = {"DuckDuckGo", "Google", "Bing"};
+
+    public static int searchIndex(Context ctx) {
+        return NetPolicy.clampSearchEngine(p(ctx).getInt("search_engine", 0));
+    }
+
+    public static void setSearchIndex(Context ctx, int i) {
+        p(ctx).edit().putInt("search_engine",
+                NetPolicy.clampSearchEngine(i)).apply();
+    }
+
     // ---- Lista blanca del usuario ----
     public static Set<String> whitelist(Context ctx) {
         return new HashSet<>(p(ctx).getStringSet("whitelist", new HashSet<>()));

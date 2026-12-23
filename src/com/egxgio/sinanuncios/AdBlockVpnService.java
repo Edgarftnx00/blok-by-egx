@@ -47,7 +47,7 @@ public class AdBlockVpnService extends VpnService {
     public static final String ACTION_RESTART = "com.egxgio.sinanuncios.RESTART";
     public static volatile boolean running = false;
     public static volatile boolean paused = false;
-    /** true si Android tiene "Bloquear conexiones sin VPN" para BLOK. */
+    /** true si Android tiene "Bloquear conexiones sin VPN" para NavBLOK. */
     public static volatile boolean lockdownEnabled = false;
     public static final long PAUSE_MS = 5L * 60 * 1000;
 
@@ -194,7 +194,7 @@ public class AdBlockVpnService extends VpnService {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) {
                 Notification n = new Notification.Builder(this, CHANNEL_ID)
-                        .setContentTitle("BLOK se apagó solo")
+                        .setContentTitle("NavBLOK se apagó solo")
                         .setContentText("No pudo filtrar y se apagó para no dejarte sin internet. Toca ENCENDER para reintentar.")
                         .setSmallIcon(R.drawable.ic_stat_blok)
                         .setAutoCancel(true)
@@ -315,7 +315,7 @@ public class AdBlockVpnService extends VpnService {
     private synchronized boolean startVpn() {
         if (active) return true;
         Builder builder = new Builder();
-        builder.setSession("BLOK by EGX");
+        builder.setSession("NavBLOK");
         builder.setMtu(8192); // respuestas DNS grandes sin fragmentar
         // IPv4: el DNS falso es 10.0.0.1 y solo esa ruta entra a la VPN.
         builder.addAddress("10.0.0.2", 32);
@@ -391,7 +391,7 @@ public class AdBlockVpnService extends VpnService {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "BLOK bloqueador de anuncios", NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, "NavBLOK bloqueador de anuncios", NotificationManager.IMPORTANCE_LOW);
             ch.setDescription("Aviso mientras el bloqueador está encendido");
             nm.createNotificationChannel(ch);
         }
@@ -409,10 +409,10 @@ public class AdBlockVpnService extends VpnService {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
         return b.setContentTitle(paused
-                        ? "BLOK en pausa"
-                        : "BLOK bloqueando")
+                        ? "NavBLOK en pausa"
+                        : "NavBLOK bloqueando")
                 .setContentText(lockdownEnabled
-                        ? "Ojo: apaga \u201cBloquear conexiones sin VPN\u201d en Ajustes \u2192 VPN o te quedas sin internet al apagar BLOK"
+                        ? "Ojo: apaga \u201cBloquear conexiones sin VPN\u201d en Ajustes \u2192 VPN o te quedas sin internet al apagar NavBLOK"
                         : paused
                         ? "Vuelve solo en 5 minutos"
                         : "Quitando anuncios de tus apps")
