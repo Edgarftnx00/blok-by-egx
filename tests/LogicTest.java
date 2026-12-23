@@ -83,6 +83,24 @@ public class LogicTest {
         check("pregunta truncada no crashea",
                 AdBlockVpnService.parseQuestionName(new byte[13]) == null);
 
+        // --- Aviso de DNS privado: solo modo servidor/hostname ---
+        check("automático activo no avisa",
+                !NetPolicy.shouldWarnPrivateDns("opportunistic", null));
+        check("automático con nombre residual no avisa",
+                !NetPolicy.shouldWarnPrivateDns("opportunistic", "dns.ejemplo.com"));
+        check("desactivado no avisa",
+                !NetPolicy.shouldWarnPrivateDns("off", null));
+        check("servidor especificado avisa",
+                NetPolicy.shouldWarnPrivateDns("hostname", "dns.ejemplo.com"));
+        check("servidor especificado avisa aunque falte nombre",
+                NetPolicy.shouldWarnPrivateDns("hostname", null));
+        check("sin modo pero nombre estricto avisa",
+                NetPolicy.shouldWarnPrivateDns(null, "dns.ejemplo.com"));
+        check("sin modo ni nombre no avisa",
+                !NetPolicy.shouldWarnPrivateDns(null, null));
+        check("nombre vacío no avisa",
+                !NetPolicy.shouldWarnPrivateDns("", "  "));
+
         // --- Bloqueo por sufijo / falsos positivos ---
         Set<String> set = new HashSet<>(Arrays.asList("doubleclick.net", "ads.ejemplo.com"));
         check("subdominio bloqueado", BlockList.matchesSuffix("x.doubleclick.net", set));
@@ -109,6 +127,113 @@ public class LogicTest {
                 check("bloquea " + d, BlockList.matchesSuffix(d, real));
             }
         }
+
+        // --- Navegador integrado: dirección/búsqueda y bloqueo ---
+        check("navegador: dominio se abre con https",
+                "https://ejemplo.com".equals(
+                        NetPolicy.normalizeBrowserInput("ejemplo.com")));
+        check("navegador: URL completa se respeta",
+                "https://ejemplo.com/pagina".equals(
+                        NetPolicy.normalizeBrowserInput("https://ejemplo.com/pagina")));
+        check("navegador: texto se busca",
+                NetPolicy.normalizeBrowserInput("playeras oversize")
+                        .startsWith("https://duckduckgo.com/?q="));
+        check("navegador: vacío no navega",
+                NetPolicy.normalizeBrowserInput("   ") == null);
+        check("navegador: host en minúsculas",
+                "ads.ejemplo.com".equals(
+                        NetPolicy.browserHost("https://ADS.Ejemplo.com/x.js")));
+        check("navegador: data no tiene host",
+                NetPolicy.browserHost("data:text/html,hola") == null);
+        check("navegador: subrecurso de anuncios se bloquea",
+                NetPolicy.shouldBlockBrowserRequest(
+                        "https://doubleclick.net/ad.js", false, true));
+        check("navegador: página principal nunca se bloquea",
+                !NetPolicy.shouldBlockBrowserRequest(
+                        "https://doubleclick.net/", true, true));
+        check("navegador: sitio bueno pasa",
+                !NetPolicy.shouldBlockBrowserRequest(
+                        "https://ejemplo.com/logo.png", false, false));
+        check("navegador: blob interno pasa",
+                !NetPolicy.shouldBlockBrowserRequest(
+                        "blob:https://ejemplo.com/123", false, true));
+
+        // --- Buscador a elegir y modo privado ---
+        check("buscador: DuckDuckGo por defecto",
+                NetPolicy.searchUrl(0, "hola mundo")
+                        .startsWith("https://duckduckgo.com/?q=hola"));
+        check("buscador: Google",
+                NetPolicy.searchUrl(1, "hola mundo")
+                        .startsWith("https://www.google.com/search?q=hola"));
+        check("buscador: Bing",
+                NetPolicy.searchUrl(2, "hola mundo")
+                        .startsWith("https://www.bing.com/search?q=hola"));
+        check("buscador: índice raro cae a DuckDuckGo",
+                NetPolicy.clampSearchEngine(99) == 0
+                        && NetPolicy.clampSearchEngine(-1) == 0);
+        check("buscador: texto usa el buscador elegido",
+                NetPolicy.normalizeBrowserInput("playeras oversize", 1)
+                        .startsWith("https://www.google.com/search?q="));
+        check("buscador: dominio no se busca aunque haya buscador",
+                "https://ejemplo.com".equals(
+                        NetPolicy.normalizeBrowserInput("ejemplo.com", 2)));
+        check("privado: no guarda datos",
+                !NetPolicy.browserSavesData(true));
+        check("normal: sí guarda datos",
+                NetPolicy.browserSavesData(false));
+        check("privado: borra todo al salir",
+                NetPolicy.clearBrowserDataOnExit(true));
+        check("normal: no borra al salir",
+                !NetPolicy.clearBrowserDataOnExit(false));
+
+        // --- Descargar: solo archivo directo público ---
+        check("descargar: mp4 directo",
+                NetPolicy.downloadDecision("https://ejemplo.com/video.mp4")
+                        == NetPolicy.DOWNLOAD_DIRECT);
+        check("descargar: webm con parámetros",
+                NetPolicy.downloadDecision("https://cdn.ejemplo.com/v.webm?token=abc")
+                        == NetPolicy.DOWNLOAD_DIRECT);
+        check("descargar: instagram sin archivo directo avisa",
+                NetPolicy.downloadDecision("https://www.instagram.com/reel/ABC123/")
+                        == NetPolicy.DOWNLOAD_SOCIAL);
+        check("descargar: tiktok sin archivo directo avisa",
+                NetPolicy.downloadDecision("https://www.tiktok.com/@alguien/video/123")
+                        == NetPolicy.DOWNLOAD_SOCIAL);
+        check("descargar: x sin archivo directo avisa",
+                NetPolicy.downloadDecision("https://x.com/alguien/status/123")
+                        == NetPolicy.DOWNLOAD_SOCIAL);
+        check("descargar: página normal no es video",
+                NetPolicy.downloadDecision("https://ejemplo.com/pagina")
+                        == NetPolicy.DOWNLOAD_INVALID);
+        check("descargar: texto no es enlace",
+                NetPolicy.downloadDecision("hola mundo")
+                        == NetPolicy.DOWNLOAD_INVALID);
+        check("descargar: nombre limpio",
+                "mi-video.mp4".equals(NetPolicy.directVideoFileName(
+                        "https://ejemplo.com/mi%20video.mp4")));
+        check("descargar: sin nombre usa navblok-video",
+                "navblok-video.webm".equals(NetPolicy.directVideoFileName(
+                        "https://ejemplo.com/.webm")));
+        check("descargar: extensión falsa no pasa",
+                NetPolicy.directVideoFileName(
+                        "https://ejemplo.com/video.mp4.exe") == null);
+
+        // --- Compartir desde otra app: extraer enlace ---
+        check("compartir: enlace entre texto",
+                "https://ejemplo.com/video.mp4".equals(NetPolicy.extractFirstUrl(
+                        "Mira esto https://ejemplo.com/video.mp4 está bueno")));
+        check("compartir: quita punto final",
+                "https://ejemplo.com/v.webm".equals(NetPolicy.extractFirstUrl(
+                        "Descarga: https://ejemplo.com/v.webm.")));
+        check("compartir: primer enlace gana",
+                "https://a.com/1.mp4".equals(NetPolicy.extractFirstUrl(
+                        "https://a.com/1.mp4 y https://b.com/2.mp4")));
+        check("compartir: sin enlace devuelve null",
+                NetPolicy.extractFirstUrl("solo texto sin enlace") == null);
+        check("compartir: enlace social se extrae para avisar",
+                "https://www.tiktok.com/@x/video/1".equals(
+                        NetPolicy.extractFirstUrl(
+                                "video https://www.tiktok.com/@x/video/1 #fyp")));
 
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
