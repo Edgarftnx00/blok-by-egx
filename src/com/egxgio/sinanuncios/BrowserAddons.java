@@ -1,0 +1,231 @@
+package com.egxgio.sinanuncios;
+
+/**
+ * Complementos propios del navegador NavBLOK (sin tienda, sin extensiones
+ * de Chrome, sin código remoto): scripts fijos escritos en la app que se
+ * inyectan en la página abierta. Todo va en try/catch y es reversible:
+ * apagar el interruptor quita el estilo inyectado.
+ * Clase pura (sin Android) para probarla en JVM.
+ */
+final class BrowserAddons {
+    private BrowserAddons() {}
+
+    // ---------- Velocidad de video ----------
+    static final double[] VIDEO_SPEEDS = {1.0, 1.5, 2.0};
+    static final String[] VIDEO_SPEED_LABELS = {"1x", "1.5x", "2x"};
+
+    static int clampVideoSpeedIndex(int index) {
+        return (index >= 0 && index < VIDEO_SPEEDS.length) ? index : 0;
+    }
+
+    /** Solo velocidades conocidas; cualquier otra cae a 1x. */
+    static double clampVideoSpeed(double rate) {
+        for (double allowed : VIDEO_SPEEDS) {
+            if (Math.abs(rate - allowed) < 0.001) return allowed;
+        }
+        return 1.0;
+    }
+
+    // ---------- Scripts fijos ----------
+
+    private static String styleScript(String id, String css) {
+        // css e id son constantes de la app, nunca texto del usuario.
+        // Aun así se escapan comillas/barras: los selectores CSS llevan
+        // comillas simples y sin escapar romperían la cadena JS.
+        String safeCss = css.replace("\\", "\\\\").replace("'", "\\'");
+        return "(function(){try{var old=document.getElementById('" + id + "');"
+                + "if(old)old.remove();"
+                + "var s=document.createElement('style');s.id='" + id + "';"
+                + "s.textContent='" + safeCss + "';"
+                + "(document.head||document.documentElement).appendChild(s);"
+                + "return 'ok';}catch(e){return 'error';}})()";
+    }
+
+    private static String removeStyleScript(String id) {
+        return "(function(){try{var old=document.getElementById('" + id + "');"
+                + "if(old)old.remove();return 'ok';}catch(e){return 'error';}})()";
+    }
+
+    /**
+     * Modo oscuro en páginas: invierte colores con filtro CSS y vuelve a
+     * invertir imágenes/video para que no se vean en negativo. Reversible.
+     */
+    static String darkModeScript(boolean on) {
+        if (!on) return removeStyleScript("navblok-dark");
+        return styleScript("navblok-dark",
+                "html{filter:invert(1) hue-rotate(180deg)!important;"
+                + "background:#111!important}"
+                + "img,video,canvas,iframe,picture,svg{"
+                + "filter:invert(1) hue-rotate(180deg)!important}");
+    }
+
+    /**
+     * Quitar huecos de anuncios: oculta contenedores de anuncios muy
+     * conocidos por selectores seguros. No usa comodines amplios tipo
+     * [class*='ad'] para no esconder contenido bueno (header, shadow…).
+     */
+    static String hideAdGapsScript(boolean on) {
+        if (!on) return removeStyleScript("navblok-hide-ads");
+        return styleScript("navblok-hide-ads",
+                "ins.adsbygoogle,.adsbygoogle,"
+                + "[id^='div-gpt-ad'],[id^='google_ads_'],"
+                + "iframe[src*='doubleclick.net'],"
+                + "iframe[src*='googlesyndication.com'],"
+                + "[class~='ad-banner'],[class~='adsbox'],"
+                + "[class~='advertisement'],[data-ad-slot],"
+                + "[aria-label='Advertisement']"
+                + "{display:none!important;height:0!important;"
+                + "min-height:0!important;margin:0!important;"
+                + "padding:0!important}");
+    }
+
+    /** Aplica los interruptores persistentes al cargar cada página. */
+    static String applyOnLoadScript(boolean darkMode, boolean hideAdGaps) {
+        return darkModeScript(darkMode) + ";" + hideAdGapsScript(hideAdGaps);
+    }
+
+    /** Velocidad para todos los videos HTML5 de la página. */
+    static String videoSpeedScript(double rate) {
+        double safe = clampVideoSpeed(rate);
+        String rateText = safe == 1.0 ? "1" : (safe == 1.5 ? "1.5" : "2");
+        return "(function(){try{var v=document.querySelectorAll('video');"
+                + "for(var i=0;i<v.length;i++){v[i].playbackRate=" + rateText + ";}"
+                + "return ''+v.length;}catch(e){return '0';}})()";
+    }
+
+    // ---------- Traducir página ----------
+
+    /**
+     * URL del traductor web público de Google para la página actual, o
+     * null si no es una página http/https. Límite honesto: la dirección
+     * se manda a ese traductor; no traduce dentro de apps ni páginas con
+     * sesión protegida.
+     */
+    static String translateUrl(String url) {
+        if (NetPolicy.browserHost(url) == null) return null;
+        try {
+            return "https://translate.google.com/translate?sl=auto&tl=es&u="
+                    + java.net.URLEncoder.encode(url.trim(), "UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ---------- Lector limpio ----------
+
+    /**
+     * Extrae título y texto principal de la página ya cargada. Solo lee
+     * texto del DOM (sin cargar scripts externos) y lo recorta para no
+     * colgar la app en páginas enormes.
+     */
+    static String readerExtractScript() {
+        return "(function(){try{"
+                + "var title=(document.title||'').trim();"
+                + "var nodes=document.querySelectorAll("
+                + "'article p,main p,h1,h2,p,li');"
+                + "var parts=[];var seen={};var total=0;"
+                + "for(var i=0;i<nodes.length&&total<20000;i++){"
+                + "var t=(nodes[i].innerText||nodes[i].textContent||'')"
+                + ".replace(/\\s+/g,' ').trim();"
+                + "if(t.length<40||seen[t])continue;"
+                + "seen[t]=1;parts.push(t);total+=t.length;}"
+                + "return title+'\\n\\n'+parts.join('\\n\\n');"
+                + "}catch(e){return '';}})()";
+    }
+
+    /**
+     * evaluateJavascript devuelve el texto como cadena JSON entre
+     * comillas (o "null"). Esto lo convierte a texto normal sin librerías.
+     */
+    static String decodeJsStringResult(String result) {
+        if (result == null) return "";
+        String s = result.trim();
+        if (s.equals("null") || s.length() < 2
+                || s.charAt(0) != '"' || s.charAt(s.length() - 1) != '"') {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 1; i < s.length() - 1; i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 >= s.length() - 1) {
+                out.append(c);
+                continue;
+            }
+            char next = s.charAt(++i);
+            switch (next) {
+                case 'n': out.append('\n'); break;
+                case 'r': out.append('\r'); break;
+                case 't': out.append('\t'); break;
+                case 'b': out.append('\b'); break;
+                case 'f': out.append('\f'); break;
+                case 'u':
+                    if (i + 4 < s.length()) {
+                        try {
+                            out.append((char) Integer.parseInt(
+                                    s.substring(i + 1, i + 5), 16));
+                            i += 4;
+                        } catch (Exception e) {
+                            out.append('u');
+                        }
+                    } else {
+                        out.append('u');
+                    }
+                    break;
+                default: out.append(next); break;
+            }
+        }
+        return out.toString();
+    }
+
+    /** Escapa texto de la página antes de meterlo en el lector. */
+    static String escapeHtml(String text) {
+        if (text == null) return "";
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    /**
+     * Página del lector limpio en negro/dorado. El título es la primera
+     * línea del texto extraído; el resto son párrafos. Todo escapado.
+     */
+    static String readerHtml(String extracted) {
+        String raw = extracted == null ? "" : extracted.trim();
+        String title = "Lector limpio";
+        String body = raw;
+        int split = raw.indexOf("\n\n");
+        if (split > 0 && split < 300) {
+            title = raw.substring(0, split).trim();
+            body = raw.substring(split + 2).trim();
+        }
+        if (title.isEmpty()) title = "Lector limpio";
+        StringBuilder paragraphs = new StringBuilder();
+        if (body.isEmpty()) {
+            paragraphs.append("<p>No se encontró texto para leer en esta "
+                    + "página. Vuelve atrás e inténtalo en un artículo.</p>");
+        } else {
+            for (String p : body.split("\n\n")) {
+                String clean = p.trim();
+                if (!clean.isEmpty()) {
+                    paragraphs.append("<p>").append(escapeHtml(clean))
+                            .append("</p>");
+                }
+            }
+        }
+        return "<html><head><meta name='viewport' "
+                + "content='width=device-width, initial-scale=1'></head>"
+                + "<body style='background:#0B0B0B;color:#F5F0E1;"
+                + "font-family:serif;line-height:1.65;font-size:19px;"
+                + "padding:28px 22px 48px'>"
+                + "<p style='color:#D4AF37;font-family:sans-serif;"
+                + "font-size:13px;letter-spacing:2px'>LECTOR LIMPIO · NavBLOK</p>"
+                + "<h1 style='color:#F2D57E;font-size:27px;line-height:1.3'>"
+                + escapeHtml(title) + "</h1>"
+                + paragraphs
+                + "<p style='color:#8E8E8E;font-family:sans-serif;"
+                + "font-size:14px'>Usa Atrás para volver a la página.</p>"
+                + "</body></html>";
+    }
+}

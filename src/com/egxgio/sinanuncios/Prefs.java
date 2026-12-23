@@ -48,6 +48,33 @@ public final class Prefs {
                 NetPolicy.clampSearchEngine(i)).apply();
     }
 
+    // ---- Complementos propios del navegador (interruptores) ----
+    public static boolean addonDarkMode(Context ctx) {
+        return p(ctx).getBoolean("addon_dark", false);
+    }
+
+    public static void setAddonDarkMode(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("addon_dark", on).apply();
+    }
+
+    public static boolean addonHideAdGaps(Context ctx) {
+        return p(ctx).getBoolean("addon_hide_gaps", false);
+    }
+
+    public static void setAddonHideAdGaps(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("addon_hide_gaps", on).apply();
+    }
+
+    public static int addonVideoSpeedIndex(Context ctx) {
+        return BrowserAddons.clampVideoSpeedIndex(
+                p(ctx).getInt("addon_video_speed", 0));
+    }
+
+    public static void setAddonVideoSpeedIndex(Context ctx, int i) {
+        p(ctx).edit().putInt("addon_video_speed",
+                BrowserAddons.clampVideoSpeedIndex(i)).apply();
+    }
+
     // ---- Lista blanca del usuario ----
     public static Set<String> whitelist(Context ctx) {
         return new HashSet<>(p(ctx).getStringSet("whitelist", new HashSet<>()));
