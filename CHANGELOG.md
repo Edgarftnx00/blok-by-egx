@@ -1,13 +1,21 @@
 # Cambios
 
-## v3.1 (2026-12-23) — navegador tipo Google/Brave y anti-salto de Chrome
+## v3.2 (2026-12-23) — anti-salto por IP y diagnóstico
+
+- Regresión reportada: la prueba bajó de 97% a 15% en un navegador.
+  Anti-salto v2 por IPs DoH conocidas (solo 443), lista activa en
+  unión con la embebida para que una actualizada chica no la reemplace,
+  y diagnóstico visible en Ajustes.
+- Verificado en bucle: 144 tests x 1000 = 144,000 pass / 0 fail.
+
+## v3.1 (2026-12-23) — navegador renovado y anti-salto de navegadores
 
 - Interfaz del navegador rediseñada tras el reporte de Edgar ("no
   parece interfaz de navegador"): barra de dirección redondeada con
   candado y micrófono, escudo con contador de bloqueados, pestañas
   (1), menú ⋮ con complementos/privado/favoritos/historial/borrar y
   barra inferior compacta. Página a pantalla casi completa.
-- Anti-salto DoH: Chrome con DNS seguro se brincaba el filtro y la
+- Anti-salto DoH: Un navegador con DNS seguro se brincaba el filtro y la
   prueba salía 6%. Se bloquean solo nombres de endpoints DoH
   conocidos, con interruptor y respeto a la lista blanca del usuario;
   servicios raíz intactos y fail-open sin quitar internet.
@@ -31,7 +39,7 @@
 ## v2.7 (2026-12-23) — complementos propios del navegador
 
 - Nueva sección **Complementos de NavBLOK** en la pestaña Navegador,
-  gratis, sin tienda ni extensiones de Chrome: scripts propios fijos
+  gratis, sin tienda ni extensiones de otros navegadores: scripts propios fijos
   de la app, sin código remoto arbitrario.
 - **Modo oscuro en páginas**: interruptor que oscurece páginas
   blancas con filtro CSS (imágenes y video se re-invierten para verse
@@ -75,7 +83,7 @@
   rastreadores dentro de las páginas y las cookies de terceros están
   apagadas.
 - Honesto: no es VPN de otro país (la VPN local solo filtra DNS, tu IP
-  no cambia), no acepta extensiones de Chrome y no trae IA.
+  no cambia), no acepta extensiones de otros navegadores y no trae IA.
 - Tests de lógica en JVM: 82 pruebas.
 
 ## v2.6 (2026-12-23) — interfaz nueva, navegador y descargas, todo gratis

@@ -7,7 +7,7 @@ Solo intercepta consultas DNS (UDP 53): bloquea dominios de anuncios y
 rastreadores con NXDOMAIN y reenvía el resto al DNS elegido (Cloudflare/Google/Quad9).
 El resto del tráfico no pasa por la VPN.
 
-- Paquete: `com.egxgio.sinanuncios`, versión 3.1, minSdk 26, targetSdk 34.
+- Paquete: `com.egxgio.sinanuncios`, versión 3.2, minSdk 26, targetSdk 34.
 - Lista de bloqueo: `assets/blocklist.txt` (114,937 dominios en v1.3, actualizable en línea desde v2.0),
   fusión de StevenBlack/hosts + OISD small (descargadas el 2026-12-23)
   + `extra-blocklist.txt` propia, deduplicada y podada con
@@ -32,6 +32,19 @@ Solo correr:
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
 
+## Novedades v3.2 (anti-salto por IP y diagnóstico)
+
+- Anti-salto v2: además de nombres DoH, se rutean solo IPs públicas
+  conocidas de servicios DNS y se corta TCP/UDP 443 hacia ellas para
+  que el navegador caiga al DNS filtrado. Nunca tráfico general ni el
+  DNS 53 protegido de NavBLOK.
+- La lista activa es unión de la embebida que daba 97% con la
+  actualizada útil; una actualizada chica ya no la reemplaza.
+- Diagnóstico en Ajustes → Listas: tamaño y origen de lista, fecha,
+  DNS privado, apps excluidas, anti-salto y DNS cifrado.
+- Suite en bucle: 144 tests x 1000 iteraciones = 144,000
+  verificaciones, 0 fallos.
+
 ## Novedades v3.1 (navegador renovado y anti-salto de navegadores)
 
 - **Navegador reconocible**: barra de dirección redondeada con candado
@@ -40,14 +53,14 @@ Solo correr:
   inicio/favorito/pestañas/menú. La página ocupa casi toda la pantalla.
   Complementos, modo privado, favoritos, historial y borrar datos
   viven en el menú ⋮, sin botones gigantes.
-- **Anti-salto de navegadores**: la prueba de bloqueo salía 6% en otro navegador
+- **Anti-salto de navegadores**: la prueba de bloqueo salía baja en un navegador
   porque su DNS seguro (DoH) se brincaba el filtro. Ahora NavBLOK
   frena solo los nombres de endpoints DoH conocidos (dns.google,
   cloudflare-dns.com, dns.quad9.net, doh.opendns.com, etc.) para que
-  otros navegadores caigan al DNS filtrado. Interruptor en Ajustes →
+  los navegadores caigan al DNS filtrado. Interruptor en Ajustes →
   Servidor DNS, encendido por defecto; Google, Cloudflare y demás
   servicios raíz no se bloquean, y la lista blanca del usuario manda.
-  Ese navegador puede tardar unos segundos en caer; si sigue bajo, apaga su
+  Chrome puede tardar unos segundos en caer; si sigue bajo, apaga su
   DNS seguro o prueba en el navegador de NavBLOK.
 - La lista sigue cubriendo los 126 hosts de la prueba
   adblock.turtlecute.org (126/130, el techo con DNS; 4 son cosméticos/
@@ -102,7 +115,7 @@ privado en el navegador (no guarda historial, cookies ni caché; borra
 todo al salir), buscador a elegir (DuckDuckGo, Google o Bing) y botón
 para borrar datos del navegador. Anti-rastreo incluido vía lista de
 bloqueo y cookies de terceros apagadas. No es VPN de otro país, no
-acepta extensiones de Chrome y no trae IA. Tests de lógica: 82.
+acepta extensiones de otros navegadores y no trae IA. Tests de lógica: 82.
 
 ## Novedades v2.6
 
