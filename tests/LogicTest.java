@@ -477,6 +477,32 @@ public class LogicTest {
                         && !NetPolicy.shouldBlockBrowserRequest(
                                 "https://dns.google/", true, true));
 
+        // --- v3.2: anti-salto por IP + regresión lista 97% ---
+        check("v3.2: IPs DoH conocidas detectadas v4/v6",
+                NetPolicy.isDohIp("8.8.8.8") && NetPolicy.isDohIp("1.1.1.1")
+                        && NetPolicy.isDohIp("208.67.222.222")
+                        && NetPolicy.isDohIp("2620:fe::fe")
+                        && NetPolicy.isDohIp("2620:00fe:0000:0000:0000:0000:0000:00fe"));
+        check("v3.2: RST solo 443 a IP DoH con anti-salto, nunca general",
+                NetPolicy.shouldRstTcp("8.8.8.8", 443, true)
+                        && !NetPolicy.shouldRstTcp("8.8.8.8", 443, false)
+                        && !NetPolicy.shouldRstTcp("142.250.80.46", 443, true)
+                        && !NetPolicy.shouldRstTcp("8.8.8.8", 80, true));
+        check("v3.2: UDP 443 DoH se descarta, DNS 53 protegido no se corta",
+                NetPolicy.shouldDropUdp443("1.1.1.1", 443, true)
+                        && !NetPolicy.shouldDropUdp443("1.1.1.1", 53, true)
+                        && !NetPolicy.shouldDropUdp443("1.1.1.1", 443, false));
+        check("v3.2: lista actualizada chica no reemplaza embebida 97%",
+                !NetPolicy.updatedListUsable(2000, 114937)
+                        && !NetPolicy.updatedListUsable(49999, 114937)
+                        && NetPolicy.updatedListUsable(113322, 114937));
+        check("v3.2: regresión internet/fail-open/cambio red/pausa",
+                NetPolicy.buildErrorResponse(nx, 2).length >= 12
+                        && NetPolicy.shouldRebuildTunnel(true, 1, 2)
+                        && !NetPolicy.shouldRebuildTunnel(true, 2, 2)
+                        && NetPolicy.restoreAction(NetPolicy.DESIRED_PAUSED,
+                                9000, 1000) == NetPolicy.DESIRED_PAUSED);
+
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
     }
