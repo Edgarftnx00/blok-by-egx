@@ -1,12 +1,14 @@
-# BLOK by EGX
+# NavBLOK
 
-<p align="center"><img src="screenshots/blok-logo.png" width="160" alt="Logo de BLOK by EGX"></p>
+<p align="center"><img src="screenshots/navblok-logo.png" width="160" alt="Logo de NavBLOK"></p>
 
-Aplicación Android que bloquea anuncios y rastreadores en todo el teléfono
-usando una VPN local que solo filtra consultas DNS. Ligera (menos de 1 MB),
-sin cuentas, sin suscripción y sin enviar tu tráfico a ningún servidor.
+Navegador sin anuncios y descargador de videos, gratis, además de
+bloqueador de anuncios y rastreadores para todo el teléfono usando una
+VPN local que solo filtra consultas DNS. Ligera (menos de 1 MB), sin
+cuentas, sin suscripción, sin pagos y sin enviar tu tráfico a ningún
+servidor.
 
-**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.5.1
+**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.6.1
 
 ## La historia del proyecto
 
@@ -17,13 +19,13 @@ probándola, tu opinión me ayuda a mejorarla.
 
 Sígueme en Instagram: [@_egxgio](https://www.instagram.com/_egxgio)
 
-> Antes se llamaba EGX Sin Anuncios; desde la v2.2 es **BLOK by EGX**,
-> con logo nuevo (escudo dorado con la letra B y un corte diagonal).
-> Nombre de repositorio sugerido: `blok-by-egx`.
+> Antes se llamaba EGX Sin Anuncios y después **BLOK by EGX**; desde la
+> v2.6.1 es **NavBLOK**, porque ya es navegador y descargador de videos
+> además de bloqueador. Logo: escudo dorado con la letra N.
 
 | La app | Prueba de bloqueo |
 |---|---|
-| ![BLOK by EGX](screenshots/app.png) | ![Prueba: 97% bloqueado](screenshots/prueba-97.png) |
+| ![NavBLOK](screenshots/navblok-v261-vista-previa.png) | ![Prueba: 97% bloqueado](screenshots/prueba-97.png) |
 
 ## Resultado de la prueba
 
@@ -64,6 +66,20 @@ encendida en un HONOR Magic8 Lite:
   no mate el servicio.
 - Diseño negro con dorado, en español. Sin librerías externas: solo el
   framework de Android.
+- **Navegador integrado 100% gratis, sin pagos ni anuncios propios**:
+  barra de dirección/búsqueda, atrás/adelante/recargar y la misma lista
+  de bloqueo dentro de las páginas (los anuncios y rastreadores no
+  cargan), con contador de bloqueados en el navegador.
+- **Modo privado y buscador a elegir**: botón de modo privado que no
+  guarda historial, cookies ni caché y borra todo al salir; buscador
+  DuckDuckGo, Google o Bing en Ajustes; botón para borrar datos del
+  navegador. Anti-rastreo con la lista de bloqueo y cookies de
+  terceros apagadas.
+- **Descargar videos con enlace directo**: pega un enlace mp4/webm
+  público, o comparte el video desde otra app y elige **NavBLOK** en el
+  menú Compartir; se guarda solo en Descargas. Sin sesión, sin
+  historias privadas y sin saltar protecciones: si el enlace de una
+  red social no deja descargar directo, la app lo dice en simple.
 
 ## Cómo funciona
 
@@ -97,6 +113,9 @@ La lista (`assets/blocklist.txt`) es la fusión de
   DNS de la VPN y el filtro se salta. La app lo detecta y avisa; la solución
   es poner el DNS privado en **Automático** mientras la app esté encendida.
 - Apps con DNS cifrado propio (DoH/DoT) pueden escaparse del filtro.
+- No es una VPN de otro país: la VPN local solo filtra DNS dentro del
+  teléfono, tu IP pública no cambia. Tampoco acepta extensiones de
+  Chrome ni trae funciones de IA.
 - La lista es fija en cada versión; actualizarla es recompilar.
 
 ## Instalar el APK
@@ -105,7 +124,7 @@ La lista (`assets/blocklist.txt`) es la fusión de
 2. Android avisará que es una instalación fuera de Play Store y Play
    Protect puede decir "app desconocida": toca **Instalar de todas formas**.
    Es normal en una app que no está publicada en la tienda.
-3. Abre BLOK by EGX, toca **ENCENDER** y acepta el permiso de VPN y
+3. Abre NavBLOK, toca **ENCENDER** y acepta el permiso de VPN y
    el de notificaciones.
 4. Usa tus apps y juegos: el contador y la lista de bloqueados deben subir.
 
@@ -168,8 +187,9 @@ StevenBlack/hosts y OISD, cada una con su propia licencia.
 
 ## English summary
 
-BLOK by EGX is a lightweight Android ad and tracker blocker by
-Edgar Giovani Escamilla. It runs a local `VpnService` that intercepts only
+NavBLOK is a lightweight Android ad-free browser, video downloader and
+ad/tracker blocker by Edgar Giovani Escamilla. It is completely free,
+with no payments. It runs a local `VpnService` that intercepts only
 DNS queries: known ad/tracker domains (114,937 in the bundled list) get an
 instant `NXDOMAIN`, everything else is forwarded to 1.1.1.1. No account, no
 server, no traffic leaves the phone. In the adblock.turtlecute.org test it
@@ -177,6 +197,38 @@ blocked 126 of 130 checks (97%), the ceiling for DNS-only blocking. It
 cannot remove YouTube/Instagram ads, and Android's private DNS or in-app
 encrypted DNS can bypass the filter. Build with JDK 17 + Android SDK 34 via
 `./build.sh` (no Gradle). MIT licensed.
+
+## Novedades v2.6.1 (nuevo nombre: NavBLOK)
+
+La app se renombró a **NavBLOK**, sin EGX en el nombre: navegador sin
+anuncios y descargador de videos, gratis, además de bloqueador de
+anuncios para todo el teléfono. Nombre nuevo en lanzador, título,
+bienvenida, notificación, sesión VPN, widget, menú Compartir
+("Descargar con NavBLOK") y Acerca de; logo con la letra N en el mismo
+escudo dorado. El paquete y la llave de firma no cambiaron, así que se
+instala encima de BLOK by EGX conservando contador y ajustes. Crédito
+del creador, Edgar Giovani Escamilla, e Instagram @_egxgio se
+mantienen. Suma **modo privado** en el navegador (no guarda historial,
+cookies ni caché; borra todo al entrar y al salir), **buscador a
+elegir** (DuckDuckGo, Google o Bing) y botón **Borrar datos del
+navegador**. Anti-rastreo incluido: la lista de bloqueo frena
+rastreadores dentro de las páginas y las cookies de terceros están
+apagadas. Honesto: no es VPN de otro país (la VPN local solo filtra
+DNS, tu IP no cambia), no acepta extensiones de Chrome y no trae IA.
+Tests de lógica: 82.
+
+## Novedades v2.6
+
+Interfaz más bonita y amigable: estado con color claro (verde
+bloqueando, ámbar en pausa, gris apagado), botón principal dorado con
+anillo, tarjetas redondeadas, pestañas con íconos y estadísticas en
+cajitas. Nuevo **navegador integrado gratuito** sin pagos, con la misma
+lista de bloqueo dentro de las páginas, y sección **Descargar** para
+videos con enlace directo público (mp4/webm), también compartiendo
+desde otra app hacia BLOK. Límite honesto: no descarga historias ni
+contenido privado, no inicia sesión en tus cuentas y no salta
+protecciones de Instagram, TikTok, Facebook ni X; el navegador tampoco
+quita los anuncios dentro de la app de YouTube. Tests de lógica: 72.
 
 ## Novedades v2.5.1
 

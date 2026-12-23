@@ -19,7 +19,7 @@
     </queries>
 
     <application
-        android:label="BLOK by EGX"
+        android:label="NavBLOK"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
@@ -33,6 +33,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Aparecer en Compartir: pegar/compartir enlace y descargar -->
+            <intent-filter android:label="Descargar con NavBLOK">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
@@ -65,7 +72,7 @@
         <receiver
             android:name=".EgxWidget"
             android:exported="true"
-            android:label="BLOK by EGX">
+            android:label="NavBLOK">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

@@ -1,5 +1,52 @@
 # Cambios
 
+## v2.6.1 (2026-12-23) — nuevo nombre: NavBLOK
+
+- La app se renombró a **NavBLOK** (sin EGX en el nombre): navegador
+  sin anuncios y descargador de videos, gratis, además de bloqueador
+  de anuncios para todo el teléfono.
+- Nombre nuevo en el lanzador, título, bienvenida, notificación, sesión
+  VPN, widget, menú Compartir ("Descargar con NavBLOK") y Acerca de.
+- Logo nuevo: mismo escudo dorado sobre negro, ahora con la letra N,
+  en icono adaptativo, monocromo y notificación.
+- El paquete (`com.egxgio.sinanuncios`) y la llave de firma no
+  cambiaron: se instala encima de BLOK by EGX conservando contador,
+  ajustes, lista blanca y apps excluidas. El crédito del creador,
+  Edgar Giovani Escamilla, y su Instagram @_egxgio se mantienen.
+- Navegador con **modo privado**: botón en la pestaña Navegador; al
+  entrar y al salir se borran cookies, historial, caché y formularios,
+  y mientras está encendido no se guarda nada (sin caché en disco ni
+  almacenamiento web). Botón **Borrar datos del navegador** en el
+  navegador y en Ajustes, con confirmación.
+- **Buscador a elegir** en Ajustes → Navegador: DuckDuckGo, Google o
+  Bing. Anti-rastreo ya incluido: la lista de bloqueo frena
+  rastreadores dentro de las páginas y las cookies de terceros están
+  apagadas.
+- Honesto: no es VPN de otro país (la VPN local solo filtra DNS, tu IP
+  no cambia), no acepta extensiones de Chrome y no trae IA.
+- Tests de lógica en JVM: 82 pruebas.
+
+## v2.6 (2026-12-23) — interfaz nueva, navegador y descargas, todo gratis
+
+- Interfaz más bonita y amigable: encabezado con logo, estado en
+  píldora con color (verde bloqueando, ámbar en pausa, gris apagado),
+  botón principal con gradiente dorado, anillo y respuesta al tocar,
+  contador en tarjeta, avisos amables, pestañas con íconos, tarjetas
+  redondeadas con sombra, estadísticas en cajitas y ajustes con íconos.
+  Misma lógica de red de la v2.5.1, sin tocarla.
+- Nuevo navegador integrado 100% gratuito, sin pagos ni anuncios
+  propios: dirección/búsqueda, atrás/adelante/recargar, barra de
+  progreso y bloqueo de anuncios/rastreadores dentro de las páginas con
+  la misma lista, con contador propio. Descargas pasan al gestor del
+  teléfono y los enlaces externos se abren en su app.
+- Nueva sección Descargar: pega el enlace directo de un video público
+  mp4/webm o compártelo desde otra app eligiendo BLOK en el menú
+  Compartir; se guarda automático en Descargas con nombre limpio.
+  Límite honesto: nada de sesión, historias privadas, DRM ni saltar
+  protecciones; si el enlace de Instagram/TikTok/Facebook/X no deja
+  descargar directo, la app lo avisa en simple.
+- Tests de lógica en JVM: 72 pruebas.
+
 ## v2.5.1 (2026-12-23) — aviso falso de DNS privado y título cortado
 
 - Corregido el aviso "El DNS privado está activo, ponlo en Automático"

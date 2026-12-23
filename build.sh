@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila BLOK by EGX sin Gradle: aapt2 + javac + d8 + zipalign + apksigner
+# Compila NavBLOK sin Gradle: aapt2 + javac + d8 + zipalign + apksigner
 # Requisitos: JDK 17 y Android SDK (platform android-34 + build-tools 34.0.0).
 # Variables opcionales: JAVA_HOME y ANDROID_HOME (o ANDROID_SDK_ROOT).
 set -euo pipefail
@@ -37,8 +37,8 @@ echo "== aapt2 link =="
   -A assets \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 13 \
-  --version-name 2.6 \
+  --version-code 14 \
+  --version-name 2.6.1 \
   --java build/gen \
   build/compiled/res.zip
 
@@ -63,7 +63,7 @@ if [ ! -f debug.keystore ]; then
   echo "== generar debug.keystore local =="
   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
     -alias egxdebug -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=BLOK by EGX, O=EGX, C=MX" >/dev/null 2>&1
+    -dname "CN=NavBLOK, O=Edgar Giovani Escamilla, C=MX" >/dev/null 2>&1
 fi
 
 echo "== firmar =="
