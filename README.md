@@ -6,7 +6,7 @@ Aplicación Android que bloquea anuncios y rastreadores en todo el teléfono
 usando una VPN local que solo filtra consultas DNS. Ligera (menos de 1 MB),
 sin cuentas, sin suscripción y sin enviar tu tráfico a ningún servidor.
 
-**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.5
+**Autor:** Edgar Giovani Escamilla · Proyecto personal en desarrollo · Versión 2.5.1
 
 ## La historia del proyecto
 
@@ -58,8 +58,8 @@ encendida en un HONOR Magic8 Lite:
 - Lista de bloqueo de **114,937 dominios** de anuncios y rastreadores,
   con bloqueo por sufijo (si `doubleclick.net` está en la lista,
   `ads.doubleclick.net` también cae).
-- Aviso en pantalla si el DNS privado del sistema está activo, porque ese
-  DNS se salta el filtro de la app.
+- Aviso en pantalla solo si hay un servidor especificado en DNS privado,
+  porque ese modo sí se salta el filtro (en Automático el bloqueo funciona).
 - Botón para permitir la ejecución en segundo plano, para que el sistema
   no mate el servicio.
 - Diseño negro con dorado, en español. Sin librerías externas: solo el
@@ -177,6 +177,14 @@ blocked 126 of 130 checks (97%), the ceiling for DNS-only blocking. It
 cannot remove YouTube/Instagram ads, and Android's private DNS or in-app
 encrypted DNS can bypass the filter. Build with JDK 17 + Android SDK 34 via
 `./build.sh` (no Gradle). MIT licensed.
+
+## Novedades v2.5.1
+
+Gracias a los reportes con capturas: corregido el aviso falso de DNS
+privado que salía aunque el ajuste ya estaba en Automático (en ese modo
+el bloqueo sí funciona; solo un servidor especificado se lo salta, y
+ahora el aviso solo aparece en ese caso) y el título cortado arriba en
+pantallas altas.
 
 ## Novedades v2.5 (que nunca te deje sin internet)
 
