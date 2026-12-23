@@ -1,0 +1,135 @@
+package com.egxgio.sinanuncios;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/** Ajustes del usuario: DNS, lista blanca, apps excluidas, arranque. */
+public final class Prefs {
+    private static final String NAME = "ajustes";
+
+    public static final String[] DNS_NAMES = {"Cloudflare", "Google", "Quad9"};
+    public static final String[][] DNS_SERVERS = {
+            {"1.1.1.1", "1.0.0.1"},
+            {"8.8.8.8", "8.8.4.4"},
+            {"9.9.9.9", "149.112.112.112"}};
+
+    private Prefs() {}
+
+    private static SharedPreferences p(Context ctx) {
+        return ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE);
+    }
+
+    public static int dnsIndex(Context ctx) {
+        int i = p(ctx).getInt("dns", 0);
+        return (i >= 0 && i < DNS_NAMES.length) ? i : 0;
+    }
+
+    public static void setDnsIndex(Context ctx, int i) {
+        p(ctx).edit().putInt("dns", i).apply();
+    }
+
+    public static String[] dnsServers(Context ctx) {
+        return DNS_SERVERS[dnsIndex(ctx)];
+    }
+
+    // ---- Lista blanca del usuario ----
+    public static Set<String> whitelist(Context ctx) {
+        return new HashSet<>(p(ctx).getStringSet("whitelist", new HashSet<>()));
+    }
+
+    public static boolean addWhitelist(Context ctx, String domain) {
+        String d = normalize(domain);
+        if (d == null) return false;
+        Set<String> s = whitelist(ctx);
+        s.add(d);
+        p(ctx).edit().putStringSet("whitelist", s).apply();
+        BlockList.reloadWhitelist(ctx);
+        return true;
+    }
+
+    public static void removeWhitelist(Context ctx, String domain) {
+        Set<String> s = whitelist(ctx);
+        s.remove(domain);
+        p(ctx).edit().putStringSet("whitelist", s).apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+
+    /** Normaliza un dominio escrito por el usuario; null si no parece dominio. */
+    public static String normalize(String raw) {
+        if (raw == null) return null;
+        String d = raw.trim().toLowerCase(Locale.ROOT);
+        if (d.startsWith("http://")) d = d.substring(7);
+        if (d.startsWith("https://")) d = d.substring(8);
+        int slash = d.indexOf('/');
+        if (slash >= 0) d = d.substring(0, slash);
+        if (d.startsWith("*.")) d = d.substring(2);
+        if (d.endsWith(".")) d = d.substring(0, d.length() - 1);
+        if (!d.contains(".") || d.contains(" ") || d.length() < 4) return null;
+        for (char c : d.toCharArray()) {
+            if (!(Character.isLetterOrDigit(c) || c == '.' || c == '-' || c == '_')) return null;
+        }
+        return d;
+    }
+
+    // ---- Apps excluidas del filtro ----
+    public static Set<String> excludedApps(Context ctx) {
+        return new HashSet<>(p(ctx).getStringSet("excluded", new HashSet<>()));
+    }
+
+    public static void setExcluded(Context ctx, String pkg, boolean excluded) {
+        Set<String> s = excludedApps(ctx);
+        if (excluded) s.add(pkg); else s.remove(pkg);
+        p(ctx).edit().putStringSet("excluded", s).apply();
+    }
+
+    // ---- Arranque automático ----
+    public static boolean autoStart(Context ctx) {
+        return p(ctx).getBoolean("autostart", false);
+    }
+
+    public static void setAutoStart(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("autostart", on).apply();
+    }
+
+    // ---- Primera vez (guía corta para usuario nuevo) ----
+    public static boolean welcomed(Context ctx) {
+        return p(ctx).getBoolean("welcomed", false);
+    }
+
+    public static void setWelcomed(Context ctx) {
+        p(ctx).edit().putBoolean("welcomed", true).apply();
+    }
+
+    public static boolean vpnExplained(Context ctx) {
+        return p(ctx).getBoolean("vpn_explained", false);
+    }
+
+    public static void setVpnExplained(Context ctx) {
+        p(ctx).edit().putBoolean("vpn_explained", true).apply();
+    }
+
+    // ---- Actualización de listas ----
+    public static long lastListUpdate(Context ctx) {
+        return p(ctx).getLong("list_updated", 0);
+    }
+
+    public static int listDomainCount(Context ctx) {
+        return p(ctx).getInt("list_count", 0);
+    }
+
+    public static long lastListAttempt(Context ctx) {
+        return p(ctx).getLong("list_attempt", 0);
+    }
+
+    public static void setListAttempt(Context ctx, long when) {
+        p(ctx).edit().putLong("list_attempt", when).apply();
+    }
+
+    public static void setListInfo(Context ctx, long when, int count) {
+        p(ctx).edit().putLong("list_updated", when).putInt("list_count", count).apply();
+    }
+}
