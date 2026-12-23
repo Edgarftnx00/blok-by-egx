@@ -32,7 +32,7 @@ Solo correr:
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
 
-## Novedades v3.1 (navegador tipo Google/Brave y anti-salto de Chrome)
+## Novedades v3.1 (navegador renovado y anti-salto de navegadores)
 
 - **Navegador reconocible**: barra de dirección redondeada con candado
   y micrófono, escudo NavBLOK con contador de bloqueados, contador de
@@ -40,11 +40,11 @@ Solo correr:
   inicio/favorito/pestañas/menú. La página ocupa casi toda la pantalla.
   Complementos, modo privado, favoritos, historial y borrar datos
   viven en el menú ⋮, sin botones gigantes.
-- **Anti-salto de Chrome**: la prueba de bloqueo salía 6% en Chrome
+- **Anti-salto de navegadores**: la prueba de bloqueo salía 6% en Chrome
   porque su DNS seguro (DoH) se brincaba el filtro. Ahora NavBLOK
   frena solo los nombres de endpoints DoH conocidos (dns.google,
   cloudflare-dns.com, dns.quad9.net, doh.opendns.com, etc.) para que
-  Chrome/Brave caigan al DNS filtrado. Interruptor en Ajustes →
+  otros navegadores caigan al DNS filtrado. Interruptor en Ajustes →
   Servidor DNS, encendido por defecto; Google, Cloudflare y demás
   servicios raíz no se bloquean, y la lista blanca del usuario manda.
   Chrome puede tardar unos segundos en caer; si sigue bajo, apaga su
