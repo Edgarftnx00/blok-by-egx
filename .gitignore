@@ -1,0 +1,31 @@
+# Compilación
+build/
+*.apk
+*.aab
+*.dex
+*.class
+
+# Llaves de firma: NUNCA subir a GitHub
+*.keystore
+*.jks
+debug.keystore
+keystore.properties
+
+# Android / IDE
+.gradle/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Python
+__pycache__/
+*.pyc

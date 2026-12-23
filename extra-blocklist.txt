@@ -1,0 +1,48 @@
+# Lista suplementaria propia de EGX Sin Anuncios.
+# Dominios de telemetría/anuncios que escapaban a la lista base,
+# detectados en la prueba de adblock.turtlecute.org (2026-12-23).
+# Solo subdominios de métricas/logs/ads: nunca raíces de servicio
+# (apple.com, tiktok.com, reddit.com, yahoo.com, hicloud.com, etc.).
+# Un dominio por línea; el bloqueo aplica también a sus subdominios.
+
+# Huawei/HONOR: métricas y logs (no hicloud.com completo)
+metrics.data.hicloud.com
+metrics2.data.hicloud.com
+grs.hicloud.com
+logservice.hicloud.com
+logservice1.hicloud.com
+logbak.hicloud.com
+
+# Samsung: analítica
+samsung-com.112.2o7.net
+analytics-api.samsunghealthcloud.com
+
+# Xiaomi: mistat es su sistema de estadísticas/telemetría
+mistat.xiaomi.com
+
+# Apple: publicidad y analítica (no apple.com)
+api-adservices.apple.com
+books-analytics-events.apple.com
+
+# Yandex: analítica (no yandex.ru)
+appmetrica.yandex.ru
+metrika.yandex.ru
+
+# Reddit / TikTok / ByteDance: eventos y logs (no las raíces)
+events.reddit.com
+business-api.tiktok.com
+log.byteoversea.com
+
+# Yahoo: analítica (no yahoo.com)
+udcm.yahoo.com
+log.fc.yahoo.com
+
+# Reporte de errores de terceros (telemetría en apps)
+api.bugsnag.com
+app.bugsnag.com
+browser.sentry-cdn.com
+js.sentry-cdn.com
+app.getsentry.com
+
+# Freshworks: dominio de marketing/rastreo
+freshmarketer.com
