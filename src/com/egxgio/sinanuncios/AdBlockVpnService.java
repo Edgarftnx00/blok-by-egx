@@ -559,6 +559,12 @@ public class AdBlockVpnService extends VpnService {
 
     private byte[] forwardDns(byte[] dns) {
         int wantId = dns.length >= 2 ? u16(dns, 0) : -1;
+        // DNS cifrado (DoH) solo si el usuario lo encendió; si falla por
+        // lo que sea, se sigue con DNS normal: nunca sin internet.
+        if (Prefs.dohOn(this)) {
+            byte[] doh = forwardDoh(dns, wantId);
+            if (doh != null) return doh;
+        }
         java.util.List<String> upstreams = NetPolicy.upstreamOrder(
                 Prefs.dnsServers(this),
                 new String[]{"1.1.1.1", "8.8.8.8", "9.9.9.9"});
@@ -595,6 +601,42 @@ public class AdBlockVpnService extends VpnService {
             }
         }
         return null;
+    }
+
+    /** DoH: la consulta viaja cifrada por HTTPS al servidor elegido. */
+    private byte[] forwardDoh(byte[] dns, int wantId) {
+        String url = V3Policy.dohUrl(Prefs.dnsIndex(this));
+        if (url == null) return null;
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/dns-message");
+            conn.setRequestProperty("Accept", "application/dns-message");
+            try (java.io.OutputStream out = conn.getOutputStream()) {
+                out.write(dns);
+                out.flush();
+            }
+            if (conn.getResponseCode() != 200) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = conn.getInputStream()) {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                    if (bos.size() > 65535) return null;
+                }
+            }
+            byte[] resp = bos.toByteArray();
+            return V3Policy.validDnsResponse(resp, wantId) ? resp : null;
+        } catch (Exception ignored) {
+            return null; // respaldo: DNS normal en forwardDns
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private byte[] forwardDnsTcp(byte[] dns, String upstream) {

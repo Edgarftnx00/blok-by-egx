@@ -21,8 +21,12 @@ import java.util.Set;
 public final class BlockList {
     private static final BlockList INSTANCE = new BlockList();
     public static final String UPDATED_FILE = "blocklist-updated.txt";
+    public static final String SECURITY_FILE = "security-updated.txt";
 
     private volatile Set<String> domains = Collections.emptySet();
+    private volatile Set<String> securityDomains = Collections.emptySet();
+    private volatile boolean securityEnabled = true;
+    private volatile boolean antiBypassEnabled = true;
     private volatile Set<String> userWhitelist = Collections.emptySet();
     private volatile boolean loaded = false;
 
@@ -43,6 +47,7 @@ public final class BlockList {
 
     public synchronized void load(Context ctx) {
         reloadWhitelist(ctx);
+        loadSecurity(ctx);
         if (loaded && !domains.isEmpty()) return;
         Set<String> set = readUpdated(ctx);
         if (set.size() < 1000) set = readAsset(ctx, "blocklist.txt");
@@ -50,19 +55,37 @@ public final class BlockList {
         loaded = true;
     }
 
+    /** Lista anti-phishing/minería: actualizada si existe, si no la embebida. */
+    public synchronized void loadSecurity(Context ctx) {
+        Set<String> set = readFile(ctx, SECURITY_FILE);
+        if (set.size() < 100) set = readAsset(ctx, "security-blocklist.txt");
+        securityDomains = set;
+    }
+
+    public int securitySize() {
+        return securityDomains.size();
+    }
+
     /** Recarga tras actualizar listas en línea. */
     public synchronized void reload(Context ctx) {
         Set<String> set = readUpdated(ctx);
         if (set.size() >= 1000) domains = set;
+        loadSecurity(ctx);
         loaded = true;
     }
 
     public static void reloadWhitelist(Context ctx) {
         INSTANCE.userWhitelist = Prefs.whitelist(ctx);
+        INSTANCE.securityEnabled = Prefs.securityOn(ctx);
+        INSTANCE.antiBypassEnabled = Prefs.antiBypassOn(ctx);
     }
 
     private Set<String> readUpdated(Context ctx) {
-        File f = new File(ctx.getFilesDir(), UPDATED_FILE);
+        return readFile(ctx, UPDATED_FILE);
+    }
+
+    private Set<String> readFile(Context ctx, String name) {
+        File f = new File(ctx.getFilesDir(), name);
         if (!f.exists()) return Collections.emptySet();
         try (InputStream in = new FileInputStream(f)) {
             return readLines(in);
@@ -98,11 +121,17 @@ public final class BlockList {
 
     public boolean isBlocked(String domain) {
         Set<String> set = domains;
-        if (domain == null || set.isEmpty()) return false;
+        if (domain == null) return false;
         String d = domain.toLowerCase(Locale.ROOT);
         if (d.endsWith(".")) d = d.substring(0, d.length() - 1);
-        if (matchesSuffix(d, WHITELIST) || matchesSuffix(d, userWhitelist)) return false;
-        return matchesSuffix(d, set);
+        boolean userOk = matchesSuffix(d, userWhitelist);
+        // Anti-salto DoH: gana a la lista blanca del sistema (dns.google,
+        // one.one.one.one) pero nunca a la lista blanca del usuario.
+        if (NetPolicy.shouldBlockDohBypass(antiBypassEnabled, d, userOk)) return true;
+        if (matchesSuffix(d, WHITELIST) || userOk) return false;
+        if (matchesSuffix(d, set)) return true;
+        return V3Policy.shouldBlockSecurity(securityEnabled, d,
+                matchesSuffix(d, securityDomains));
     }
 
     /** ¿El dominio o alguno de sus padres está en el conjunto? */

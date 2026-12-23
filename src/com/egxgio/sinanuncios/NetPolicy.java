@@ -70,6 +70,44 @@ final class NetPolicy {
         return serverName != null && !serverName.trim().isEmpty();
     }
 
+    // ---------- Anti-salto DoH (Chrome DNS seguro) ----------
+    // Chrome/Brave con "DNS seguro" en automático pueden resolver por
+    // DNS-over-HTTPS contra estos nombres y saltarse el filtro local
+    // (la prueba de Edgar salió 6% en Chrome). Bloquear SOLO el nombre
+    // del endpoint DoH hace que el navegador caiga al DNS del sistema,
+    // que sí pasa por NavBLOK. No se bloquean los servicios raíz:
+    // google.com, cloudflare.com, quad9.net u opendns.com siguen vivos.
+    static final String[] DOH_DOMAINS = {
+            "dns.google",
+            "cloudflare-dns.com",
+            "dns.quad9.net",
+            "doh.opendns.com",
+            "dns.nextdns.io",
+            "doh.cleanbrowsing.org",
+            "dns.adguard-dns.com",
+            "doh.mullvad.net",
+            "dns.controld.com",
+            "doh.dns.sb",
+            "dns.alidns.com",
+            "doh.pub",
+            "one.one.one.one"};
+
+    static boolean isDohDomain(String domain) {
+        if (domain == null) return false;
+        String d = domain.trim().toLowerCase(java.util.Locale.US);
+        if (d.endsWith(".")) d = d.substring(0, d.length() - 1);
+        for (String doh : DOH_DOMAINS) {
+            if (d.equals(doh) || d.endsWith("." + doh)) return true;
+        }
+        return false;
+    }
+
+    /** Anti-salto activo y sin lista blanca del usuario = bloquear DoH. */
+    static boolean shouldBlockDohBypass(boolean enabled, String domain,
+                                        boolean userWhitelisted) {
+        return enabled && !userWhitelisted && isDohDomain(domain);
+    }
+
     // ---------- Navegador integrado (gratuito, sin pagos) ----------
 
     /**

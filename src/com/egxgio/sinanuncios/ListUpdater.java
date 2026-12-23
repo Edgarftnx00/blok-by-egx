@@ -26,6 +26,11 @@ public final class ListUpdater {
     private static final String URL_OISD = "https://small.oisd.nl/domainswild";
     private static final String URL_STEVENBLACK =
             "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+    // Anti-phishing (Phishing Army) y anti-minería (NoCoin), gratis.
+    private static final String URL_PHISHING =
+            "https://phishing.army/download/phishing_army_blocklist.txt";
+    private static final String URL_NOCOIN =
+            "https://raw.githubusercontent.com/hoshsadiq/adblock-nocoin-list/master/hosts.txt";
     public static final long WEEK_MS = 7L * 24 * 60 * 60 * 1000;
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
@@ -114,7 +119,68 @@ public final class ListUpdater {
             tmp.delete();
         }
         Prefs.setListInfo(ctx, System.currentTimeMillis(), sorted.size());
+        // Seguridad aparte: si esta descarga falla, se conserva la anterior
+        // y la lista de anuncios ya quedó actualizada igual.
+        try { updateSecurity(ctx); } catch (Exception ignored) {}
         BlockList.get().reload(ctx);
+        return sorted.size();
+    }
+
+    /** Descarga anti-phishing + anti-minería, sin raíces protegidas. */
+    static int updateSecurity(Context ctx) throws Exception {
+        Set<String> domains = new HashSet<>();
+        int ok = 0;
+        try {
+            try (BufferedReader br = open(URL_PHISHING)) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    line = line.trim().toLowerCase(Locale.ROOT);
+                    if (line.isEmpty() || line.startsWith("#")) continue;
+                    String d = Prefs.normalize(line);
+                    if (d != null && !V3Policy.isProtectedDomain(d)) domains.add(d);
+                }
+            }
+            ok++;
+        } catch (Exception ignored) {}
+        try {
+            try (BufferedReader br = open(URL_NOCOIN)) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String[] parts = line.trim().toLowerCase(Locale.ROOT).split("\\s+");
+                    if (parts.length >= 2 && (parts[0].equals("0.0.0.0")
+                            || parts[0].equals("127.0.0.1"))) {
+                        String d = Prefs.normalize(parts[1]);
+                        if (d != null && !V3Policy.isProtectedDomain(d)) domains.add(d);
+                    }
+                }
+            }
+            ok++;
+        } catch (Exception ignored) {}
+        // Umbral: una descarga truncada no reemplaza la lista buena.
+        if (ok == 0 || domains.size() < 5000) {
+            throw new Exception("seguridad incompleta: " + domains.size());
+        }
+        List<String> sorted = new ArrayList<>(prune(domains));
+        Collections.sort(sorted);
+        File tmp = new File(ctx.getFilesDir(), BlockList.SECURITY_FILE + ".tmp");
+        File dest = new File(ctx.getFilesDir(), BlockList.SECURITY_FILE);
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            for (String d : sorted) {
+                out.write(d.getBytes(StandardCharsets.UTF_8));
+                out.write('\n');
+            }
+            out.flush();
+        }
+        if (!tmp.renameTo(dest)) {
+            try (java.io.InputStream in = new java.io.FileInputStream(tmp);
+                 FileOutputStream out = new FileOutputStream(dest)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
         return sorted.size();
     }
 
@@ -122,7 +188,7 @@ public final class ListUpdater {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NavBLOK/2.7 (Android)");
+        conn.setRequestProperty("User-Agent", "NavBLOK/3.1 (Android)");
         if (conn.getResponseCode() != 200) {
             throw new Exception("HTTP " + conn.getResponseCode() + " en " + url);
         }

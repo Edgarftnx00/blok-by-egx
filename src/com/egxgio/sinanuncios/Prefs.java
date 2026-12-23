@@ -75,6 +75,75 @@ public final class Prefs {
                 BrowserAddons.clampVideoSpeedIndex(i)).apply();
     }
 
+    // ---- Seguridad: anti-phishing y anti-minería (encendido por defecto) ----
+    public static boolean securityOn(Context ctx) {
+        return p(ctx).getBoolean("security_on", true);
+    }
+
+    public static void setSecurityOn(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("security_on", on).apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+
+    // ---- Anti-salto DoH de Chrome/Brave (encendido por defecto) ----
+    public static boolean antiBypassOn(Context ctx) {
+        return p(ctx).getBoolean("anti_bypass_on", true);
+    }
+
+    public static void setAntiBypassOn(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("anti_bypass_on", on).apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+
+    // ---- DNS cifrado DoH (apagado por defecto: lo nuevo no arriesga internet) ----
+    public static boolean dohOn(Context ctx) {
+        return p(ctx).getBoolean("doh_on", false);
+    }
+
+    public static void setDohOn(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("doh_on", on).apply();
+    }
+
+    // ---- Favoritos e historial del navegador ----
+    public static String favorites(Context ctx) {
+        return p(ctx).getString("favorites", "");
+    }
+
+    public static void setFavorites(Context ctx, String stored) {
+        p(ctx).edit().putString("favorites", stored).apply();
+    }
+
+    public static String history(Context ctx) {
+        return p(ctx).getString("history", "");
+    }
+
+    public static void setHistory(Context ctx, String stored) {
+        p(ctx).edit().putString("history", stored).apply();
+    }
+
+    public static void clearHistory(Context ctx) {
+        p(ctx).edit().remove("history").apply();
+    }
+
+    // ---- Actualización de la app desde GitHub ----
+    public static long lastUpdateCheck(Context ctx) {
+        return p(ctx).getLong("update_checked", 0);
+    }
+
+    public static String latestVersion(Context ctx) {
+        return p(ctx).getString("latest_version", "");
+    }
+
+    public static String latestApkUrl(Context ctx) {
+        return p(ctx).getString("latest_apk", "");
+    }
+
+    public static void setUpdateInfo(Context ctx, long when, String tag, String apk) {
+        p(ctx).edit().putLong("update_checked", when)
+                .putString("latest_version", tag == null ? "" : tag)
+                .putString("latest_apk", apk == null ? "" : apk).apply();
+    }
+
     // ---- Lista blanca del usuario ----
     public static Set<String> whitelist(Context ctx) {
         return new HashSet<>(p(ctx).getStringSet("whitelist", new HashSet<>()));
