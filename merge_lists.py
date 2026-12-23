@@ -4,6 +4,10 @@
 Fuentes:
   - assets/blocklist.txt actual (base StevenBlack/hosts ya fusionada)
   - extra-blocklist.txt (lista suplementaria propia, editable)
+  - navblok-blocklist.txt (lista propia NavBLOK, MIT)
+  - Las listas públicas grandes (OISD big, HaGeZi Pro, AdGuard DNS)
+    NO se fusionan aquí: la app las descarga en el teléfono desde
+    su proyecto (licencias GPL-3.0 de cada lista).
   - opcional: archivo OISD small en formato domainswild (*.dominio),
     descargado de https://small.oisd.nl/domainswild
 
@@ -47,6 +51,8 @@ def prune(domains):
 def main():
     domains = read_plain(ROOT / "assets" / "blocklist.txt")
     domains |= read_plain(ROOT / "extra-blocklist.txt")
+    # Lista propia NavBLOK (MIT, curaduría del proyecto)
+    domains |= read_plain(ROOT / "navblok-blocklist.txt")
     if len(sys.argv) > 1:
         domains |= read_oisd(sys.argv[1])
     merged = prune(domains)

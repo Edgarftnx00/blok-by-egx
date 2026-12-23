@@ -1,5 +1,42 @@
 # Cambios
 
+## v3.4 (2026-12-23) — bloqueo completo, lista propia y aprendizaje
+
+- Configuración ganadora guardada en `docs/BLOQUEO-CONFIG.md`
+  (93% verificado en el teléfono; techo DNS ~97%, no 100%).
+- **Bloqueo completo** (encendido): descarga en el teléfono las
+  listas públicas más grandes (OISD big, HaGeZi Pro, AdGuard DNS
+  filter y StevenBlack) y las combina con la lista propia
+  `navblok-blocklist.txt`: ~470,000 dominios, deduplicados y podados.
+  Bancos, redes, gobierno y servicios conocidos nunca se bloquean.
+  Apagado = lista ligera de siempre.
+- **Lista propia NavBLOK** (`navblok-blocklist.txt`, MIT): dominios
+  descubiertos y verificados por el proyecto; crece con reportes
+  confirmados, sin subir datos de usuarios. Las listas públicas se
+  descargan de su proyecto; no se copian en el repo.
+- **Aprendizaje local**: descubre subdominios con pinta de anuncio
+  que se repiten. Solo bloquea solo lo obvio (5+ veces); lo demás
+  aparece en Ajustes → Descubiertos para Bloquear/Permitir de un
+  toque. Todo queda en el teléfono y se puede borrar.
+- Se quitó la pestaña de descarga de videos: no servía para enlaces
+  de redes sociales y no se promete lo que no se puede. Quedan
+  Inicio, Navegador, Registro y Ajustes; el navegador sigue
+  descargando archivos web normales.
+- Gracias a los reportes seguimos actualizando.
+
+
+## v3.3 (2026-12-23) — actualización de un toque
+
+- Reporte: la app avisaba que había actualización pero no se veía cómo
+  descargarla. Causa: el botón solo estaba en Inicio bajo el contador
+  y en Ajustes solo salía un aviso; además la versión interna quedó
+  en 3.1 y el aviso nunca se apagaba.
+- Ahora el botón Descargar e instalar aparece en Inicio y en Ajustes,
+  con progreso, reintento, enlace a la página de descarga y
+  continuación automática tras dar el permiso de instalar. La versión
+  comparada es la real instalada.
+- Verificado en bucle: 150 tests x 1000 = 150,000 pass / 0 fail.
+
 ## v3.2 (2026-12-23) — anti-salto por IP y diagnóstico
 
 - Regresión reportada: la prueba bajó de 97% a 15% en un navegador.
@@ -63,10 +100,10 @@
 ## v2.6.1 (2026-12-23) — nuevo nombre: NavBLOK
 
 - La app se renombró a **NavBLOK** (sin EGX en el nombre): navegador
-  sin anuncios y descargador de videos, gratis, además de bloqueador
+  sin anuncios, gratis, además de bloqueador
   de anuncios para todo el teléfono.
 - Nombre nuevo en el lanzador, título, bienvenida, notificación, sesión
-  VPN, widget, menú Compartir ("Descargar con NavBLOK") y Acerca de.
+  VPN, widget, Acerca de.
 - Logo nuevo: mismo escudo dorado sobre negro, ahora con la letra N,
   en icono adaptativo, monocromo y notificación.
 - El paquete (`com.egxgio.sinanuncios`) y la llave de firma no

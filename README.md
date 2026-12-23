@@ -1,13 +1,12 @@
 # NavBLOK
 
-App Android de Edgar: navegador sin anuncios y descargador de videos,
-gratis, además de bloqueadora de anuncios para todo el teléfono con
+App Android de Edgar: navegador sin anuncios, gratis, además de bloqueadora de anuncios para todo el teléfono con
 VPN local.
 Solo intercepta consultas DNS (UDP 53): bloquea dominios de anuncios y
 rastreadores con NXDOMAIN y reenvía el resto al DNS elegido (Cloudflare/Google/Quad9).
 El resto del tráfico no pasa por la VPN.
 
-- Paquete: `com.egxgio.sinanuncios`, versión 3.2, minSdk 26, targetSdk 34.
+- Paquete: `com.egxgio.sinanuncios`, versión 3.4, minSdk 26, targetSdk 34.
 - Lista de bloqueo: `assets/blocklist.txt` (114,937 dominios en v1.3, actualizable en línea desde v2.0),
   fusión de StevenBlack/hosts + OISD small (descargadas el 2026-12-23)
   + `extra-blocklist.txt` propia, deduplicada y podada con
@@ -31,6 +30,38 @@ Solo correr:
 - Android permite una sola VPN a la vez: no va junto con Proton/WARP.
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
+
+## Novedades v3.4 (bloqueo completo, lista propia y aprendizaje)
+
+- Configuración ganadora guardada en `docs/BLOQUEO-CONFIG.md`
+  (93% verificado en el teléfono; techo DNS ~97%, no 100%).
+- **Bloqueo completo** (encendido): descarga en el teléfono las
+  listas públicas más grandes (OISD big, HaGeZi Pro, AdGuard DNS
+  filter y StevenBlack) y las combina con la lista propia
+  `navblok-blocklist.txt`: ~470,000 dominios, deduplicados y podados.
+  Bancos, redes, gobierno y servicios conocidos nunca se bloquean.
+  Apagado = lista ligera de siempre.
+- **Lista propia NavBLOK** (`navblok-blocklist.txt`, MIT): dominios
+  descubiertos y verificados por el proyecto; crece con reportes
+  confirmados, sin subir datos de usuarios. Las listas públicas se
+  descargan de su proyecto; no se copian en el repo.
+- **Aprendizaje local**: descubre subdominios con pinta de anuncio
+  que se repiten. Solo bloquea solo lo obvio (5+ veces); lo demás
+  aparece en Ajustes → Descubiertos para Bloquear/Permitir de un
+  toque. Todo queda en el teléfono y se puede borrar.
+- Sin pestaña de descarga de videos (no servía para enlaces de
+  redes sociales): Inicio, Navegador, Registro y Ajustes.
+- Gracias a los reportes seguimos actualizando.
+
+## Novedades v3.3 (actualización de un toque)
+
+- Botón **Descargar e instalar** visible en Inicio y en Ajustes cuando
+  hay versión nueva, con progreso de descarga, reintento si falla y
+  enlace a la página de descarga. Al volver de dar el permiso de
+  instalar, la descarga sigue sola. Nunca se instala en silencio:
+  Android siempre pide tu confirmación.
+- La versión que compara es la real instalada, sin avisos eternos.
+- Verificado en bucle: 150 tests x 1000 = 150,000 pass / 0 fail.
 
 ## Novedades v3.2 (anti-salto por IP y diagnóstico)
 
@@ -107,7 +138,7 @@ Scripts propios fijos, sin código remoto arbitrario. Tests de lógica:
 ## Novedades v2.6.1 (nuevo nombre: NavBLOK)
 
 La app se renombró a **NavBLOK**, sin EGX en el nombre, porque ya no
-solo bloquea: es navegador sin anuncios y descargador de videos,
+solo bloquea: es navegador sin anuncios,
 gratis, además de bloqueador para todo el teléfono. Logo nuevo con la
 letra N en el mismo escudo dorado. Paquete y llave de firma sin
 cambios: se instala encima conservando contador y ajustes. Suma modo

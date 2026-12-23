@@ -1,0 +1,62 @@
+# Lista NavBLOK — lista propia del proyecto NavBLOK
+# Creador: Edgar Giovani Escamilla · Licencia: MIT (curaduría propia)
+# Versión: 1 (2026-12-23)
+#
+# Dominios de anuncios/rastreo descubiertos y verificados por el
+# proyecto (pruebas de bloqueo y reportes), que escapaban a las listas
+# públicas. Solo subdominios de anuncios/métricas/logs: nunca raíces
+# de servicios (bancos, redes, gobierno, correo).
+#
+# Cómo crece: cuando un reporte confirma un dominio de anuncio que
+# ninguna lista pública trae, se agrega aquí con su comentario. Los
+# datos de los usuarios nunca se suben: el aprendizaje de cada
+# teléfono se queda en ese teléfono; solo llegan reportes que la
+# persona decide mandar.
+#
+# Un dominio por línea; el bloqueo aplica también a sus subdominios.
+# Las listas públicas grandes (OISD, HaGeZi, AdGuard DNS, StevenBlack)
+# se descargan en el teléfono desde su proyecto; no se copian aquí.
+
+# Huawei/HONOR: métricas y logs (no hicloud.com completo)
+metrics.data.hicloud.com
+metrics2.data.hicloud.com
+grs.hicloud.com
+logservice.hicloud.com
+logservice1.hicloud.com
+logbak.hicloud.com
+
+# Samsung: analítica
+samsung-com.112.2o7.net
+analytics-api.samsunghealthcloud.com
+
+# Xiaomi: telemetría
+mistat.xiaomi.com
+
+# Apple: publicidad y analítica (no apple.com)
+api-adservices.apple.com
+books-analytics-events.apple.com
+
+# Yandex: analítica (no yandex.ru)
+appmetrica.yandex.ru
+metrika.yandex.ru
+
+# Reddit / TikTok / ByteDance: eventos y logs (no las raíces)
+events.reddit.com
+business-api.tiktok.com
+log.byteoversea.com
+
+# Yahoo: analítica (no yahoo.com)
+udcm.yahoo.com
+log.fc.yahoo.com
+
+# Reporte de errores de terceros (telemetría en apps)
+api.bugsnag.com
+app.bugsnag.com
+browser.sentry-cdn.com
+js.sentry-cdn.com
+app.getsentry.com
+
+# Freshworks: marketing/rastreo
+freshmarketer.com
+claritybt.freshmarketer.com
+fwtracks.freshmarketer.com
