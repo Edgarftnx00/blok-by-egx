@@ -1,5 +1,29 @@
 # Cambios
 
+## v2.7 (2026-12-23) — complementos propios del navegador
+
+- Nueva sección **Complementos de NavBLOK** en la pestaña Navegador,
+  gratis, sin tienda ni extensiones de Chrome: scripts propios fijos
+  de la app, sin código remoto arbitrario.
+- **Modo oscuro en páginas**: interruptor que oscurece páginas
+  blancas con filtro CSS (imágenes y video se re-invierten para verse
+  normales); reversible al apagarlo.
+- **Quitar huecos de anuncios**: esconde contenedores de anuncios
+  conocidos con selectores seguros, sin comodines amplios que puedan
+  esconder contenido bueno.
+- **Velocidad de video**: botones 1x, 1.5x y 2x para los videos
+  HTML5 de la página abierta.
+- **Traducir esta página**: abre la página en el traductor web
+  público de Google para leerla en español. Límite honesto: la
+  dirección se manda a ese traductor y páginas con sesión protegida
+  pueden no traducirse.
+- **Lector limpio**: extrae el texto principal del artículo y lo
+  muestra grande y legible en negro/dorado, sin scripts externos;
+  el texto de la página va escapado.
+- Los interruptores se guardan y se aplican al cargar cada página.
+  Errores de script no tumban la app (try/catch en todo).
+- Tests de lógica en JVM: 100 pruebas.
+
 ## v2.6.1 (2026-12-23) — nuevo nombre: NavBLOK
 
 - La app se renombró a **NavBLOK** (sin EGX en el nombre): navegador

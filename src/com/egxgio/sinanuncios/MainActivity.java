@@ -636,6 +636,17 @@ public class MainActivity extends Activity {
         privacyRow.addView(clearData);
         root.addView(privacyRow);
 
+        Button addonsButton = goldButton("🧩 Complementos de NavBLOK");
+        addonsButton.setTextSize(15);
+        addonsButton.setMinHeight(dp(52));
+        LinearLayout.LayoutParams addonsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        addonsLp.topMargin = dp(8);
+        addonsButton.setLayoutParams(addonsLp);
+        addonsButton.setOnClickListener(v -> showAddons());
+        root.addView(addonsButton);
+
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -756,6 +767,7 @@ public class MainActivity extends Activity {
                 if (url != null && !url.startsWith("data:")
                         && !url.equals("about:blank")) {
                     urlInput.setText(url);
+                    applyAddonsToPage();
                 }
             }
         });
@@ -878,6 +890,171 @@ public class MainActivity extends Activity {
             return;
         }
         webView.loadUrl(url);
+    }
+
+    // ---------- Complementos propios: gratis, sin tienda ----------
+    private void runPageScript(String script) {
+        if (webView == null || script == null) return;
+        try {
+            webView.evaluateJavascript(script, null);
+        } catch (Exception ignored) {
+            // Un script que falle nunca debe tumbar la app.
+        }
+    }
+
+    private void applyAddonsToPage() {
+        runPageScript(BrowserAddons.applyOnLoadScript(
+                Prefs.addonDarkMode(this), Prefs.addonHideAdGaps(this)));
+    }
+
+    private Switch addonSwitch(LinearLayout box, String title, String desc,
+                               boolean checked,
+                               android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        TextView t = text(title, 16, Color.WHITE, true);
+        t.setPadding(0, dp(14), 0, 0);
+        box.addView(t);
+        box.addView(hint(desc));
+        Switch sw = new Switch(this);
+        sw.setText(checked ? "Encendido" : "Apagado");
+        sw.setTextColor(GOLD_LIGHT);
+        sw.setChecked(checked);
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, isChecked) -> {
+            button.setText(isChecked ? "Encendido" : "Apagado");
+            listener.onCheckedChanged(button, isChecked);
+        });
+        box.addView(sw);
+        return sw;
+    }
+
+    private void showAddons() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(8), dp(22), dp(16));
+        box.addView(hint("Poderes extra para el navegador, hechos en "
+                + "NavBLOK. Gratis, sin tienda y sin extensiones de Chrome."));
+
+        addonSwitch(box, "🌙 Modo oscuro en páginas",
+                "Oscurece las páginas blancas para cuidar tus ojos. "
+                + "Se aplica al cargar y se quita al apagarlo.",
+                Prefs.addonDarkMode(this), (button, checked) -> {
+                    Prefs.setAddonDarkMode(this, checked);
+                    runPageScript(BrowserAddons.darkModeScript(checked));
+                });
+
+        addonSwitch(box, "🧹 Quitar huecos de anuncios",
+                "Esconde los espacios vacíos donde iban anuncios "
+                + "bloqueados, para que la página se vea limpia.",
+                Prefs.addonHideAdGaps(this), (button, checked) -> {
+                    Prefs.setAddonHideAdGaps(this, checked);
+                    runPageScript(BrowserAddons.hideAdGapsScript(checked));
+                });
+
+        TextView speedTitle = text("⏩ Velocidad de video", 16, Color.WHITE, true);
+        speedTitle.setPadding(0, dp(14), 0, 0);
+        box.addView(speedTitle);
+        box.addView(hint("Acelera los videos de la página abierta."));
+        LinearLayout speedRow = new LinearLayout(this);
+        speedRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button[] speedButtons = new Button[BrowserAddons.VIDEO_SPEED_LABELS.length];
+        for (int i = 0; i < speedButtons.length; i++) {
+            final int idx = i;
+            Button b = goldButton(BrowserAddons.VIDEO_SPEED_LABELS[i]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.topMargin = dp(8);
+            if (i > 0) lp.leftMargin = dp(8);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                Prefs.setAddonVideoSpeedIndex(this, idx);
+                for (int j = 0; j < speedButtons.length; j++) {
+                    speedButtons[j].setText((j == idx ? "● " : "")
+                            + BrowserAddons.VIDEO_SPEED_LABELS[j]);
+                }
+                applyVideoSpeed();
+            });
+            speedButtons[i] = b;
+            speedRow.addView(b);
+        }
+        int selectedSpeed = Prefs.addonVideoSpeedIndex(this);
+        speedButtons[selectedSpeed].setText("● "
+                + BrowserAddons.VIDEO_SPEED_LABELS[selectedSpeed]);
+        box.addView(speedRow);
+
+        Button translate = goldButton("🌎 Traducir esta página");
+        translate.setOnClickListener(v -> translateCurrentPage());
+        box.addView(translate);
+        box.addView(hint("Abre la página en el traductor web público de "
+                + "Google para leerla en español. La dirección se manda a "
+                + "ese traductor; páginas con sesión pueden no traducirse."));
+
+        Button reader = goldButton("📖 Lector limpio");
+        reader.setOnClickListener(v -> openCleanReader());
+        box.addView(reader);
+        box.addView(hint("Muestra solo el texto del artículo, grande y "
+                + "legible, sin menús ni anuncios."));
+
+        scroll.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle("🧩 Complementos de NavBLOK")
+                .setView(scroll)
+                .setPositiveButton("Listo", null)
+                .show();
+    }
+
+    private void applyVideoSpeed() {
+        double rate = BrowserAddons.VIDEO_SPEEDS[
+                Prefs.addonVideoSpeedIndex(this)];
+        if (webView == null) return;
+        try {
+            webView.evaluateJavascript(
+                    BrowserAddons.videoSpeedScript(rate), result -> {
+                        int count = 0;
+                        try {
+                            count = Integer.parseInt(
+                                    BrowserAddons.decodeJsStringResult(result));
+                        } catch (Exception ignored) {}
+                        Toast.makeText(this, count > 0
+                                ? "Video a " + BrowserAddons.VIDEO_SPEED_LABELS[
+                                        Prefs.addonVideoSpeedIndex(this)]
+                                : "No hay video en esta página",
+                                Toast.LENGTH_SHORT).show();
+                    });
+        } catch (Exception ignored) {}
+    }
+
+    private void translateCurrentPage() {
+        String current = webView == null ? null : webView.getUrl();
+        String translated = BrowserAddons.translateUrl(current);
+        if (translated == null) {
+            Toast.makeText(this, "Abre primero una página para traducirla",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        webView.loadUrl(translated);
+    }
+
+    private void openCleanReader() {
+        String current = webView == null ? null : webView.getUrl();
+        if (NetPolicy.browserHost(current) == null) {
+            Toast.makeText(this, "Abre primero un artículo para leerlo limpio",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            webView.evaluateJavascript(
+                    BrowserAddons.readerExtractScript(), result -> {
+                        String extracted =
+                                BrowserAddons.decodeJsStringResult(result);
+                        webView.loadDataWithBaseURL("about:blank",
+                                BrowserAddons.readerHtml(extracted),
+                                "text/html", "utf-8", null);
+                    });
+        } catch (Exception ignored) {
+            Toast.makeText(this, "No se pudo abrir el lector en esta página",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Descarga si es archivo directo público; si no, avisa en simple. */
@@ -1243,7 +1420,7 @@ public class MainActivity extends Activity {
                 + "Proyecto personal en desarrollo." + "\n"
                 + "Desarrollado en Java para Android" + "\n"
                 + "(Android SDK \u00b7 VpnService)" + "\n"
-                + "Versi\u00f3n 2.6.1",
+                + "Versi\u00f3n 2.7",
                 12, GRAY_TEXT, false);
         about.setGravity(Gravity.CENTER);
         about.setPadding(0, dp(8), 0, 0);

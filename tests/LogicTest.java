@@ -235,6 +235,73 @@ public class LogicTest {
                         NetPolicy.extractFirstUrl(
                                 "video https://www.tiktok.com/@x/video/1 #fyp")));
 
+        // --- Complementos propios del navegador ---
+        check("complementos: modo oscuro inyecta estilo reversible",
+                BrowserAddons.darkModeScript(true).contains("navblok-dark")
+                        && BrowserAddons.darkModeScript(true).contains("invert(1)"));
+        check("complementos: apagar modo oscuro quita el estilo",
+                BrowserAddons.darkModeScript(false).contains("remove()")
+                        && !BrowserAddons.darkModeScript(false).contains("invert"));
+        check("complementos: huecos usa selectores seguros",
+                BrowserAddons.hideAdGapsScript(true).contains("adsbygoogle")
+                        && BrowserAddons.hideAdGapsScript(true)
+                                .contains("div-gpt-ad")
+                        && !BrowserAddons.hideAdGapsScript(true)
+                                .contains("[class*='ad']"));
+        check("complementos: comillas de selectores van escapadas en JS",
+                BrowserAddons.hideAdGapsScript(true)
+                        .contains("[id^=\\'div-gpt-ad\\']"));
+        check("complementos: apagar huecos quita el estilo",
+                BrowserAddons.hideAdGapsScript(false).contains("remove()"));
+        check("complementos: aplicar al cargar combina interruptores",
+                BrowserAddons.applyOnLoadScript(true, false)
+                        .contains("navblok-dark"));
+        check("complementos: velocidad 1.5x en el script",
+                BrowserAddons.videoSpeedScript(1.5).contains("playbackRate=1.5"));
+        check("complementos: velocidad rara cae a 1x",
+                BrowserAddons.clampVideoSpeed(9.0) == 1.0
+                        && BrowserAddons.videoSpeedScript(9.0)
+                                .contains("playbackRate=1;"));
+        check("complementos: índice de velocidad raro cae a 1x",
+                BrowserAddons.clampVideoSpeedIndex(99) == 0
+                        && BrowserAddons.clampVideoSpeedIndex(2) == 2);
+        check("complementos: traducir codifica la URL",
+                BrowserAddons.translateUrl("https://ejemplo.com/a%20b?x=1&y=2")
+                        .startsWith("https://translate.google.com/translate")
+                        && BrowserAddons.translateUrl(
+                                "https://ejemplo.com/a%20b?x=1&y=2")
+                                .contains("tl=es"));
+        check("complementos: no traduce páginas internas",
+                BrowserAddons.translateUrl("about:blank") == null
+                        && BrowserAddons.translateUrl("data:text/html,x") == null
+                        && BrowserAddons.translateUrl(null) == null);
+        check("complementos: lector extrae sin scripts externos",
+                BrowserAddons.readerExtractScript().contains("querySelectorAll")
+                        && !BrowserAddons.readerExtractScript().contains("http"));
+        check("complementos: decodifica resultado JS con saltos",
+                "Hola\nmundo".equals(BrowserAddons.decodeJsStringResult(
+                        "\"Hola\\nmundo\"")));
+        check("complementos: decodifica unicode y comillas",
+                "á \"sí\"".equals(BrowserAddons.decodeJsStringResult(
+                        "\"\\u00e1 \\\"s\\u00ed\\\"\"")));
+        check("complementos: resultado nulo o raro no crashea",
+                BrowserAddons.decodeJsStringResult("null").isEmpty()
+                        && BrowserAddons.decodeJsStringResult(null).isEmpty()
+                        && BrowserAddons.decodeJsStringResult("42").isEmpty());
+        check("complementos: lector escapa HTML de la página",
+                BrowserAddons.readerHtml("Título <b>x</b>\n\n"
+                        + "Texto con <script>alert(1)</script> y & símbolos.")
+                        .contains("&lt;script&gt;")
+                        && !BrowserAddons.readerHtml("T\n\n<script>x</script>")
+                                .contains("<script>"));
+        check("complementos: lector sin texto avisa en simple",
+                BrowserAddons.readerHtml("")
+                        .contains("No se encontró texto"));
+        check("complementos: scripts van protegidos con try/catch",
+                BrowserAddons.darkModeScript(true).contains("try{")
+                        && BrowserAddons.videoSpeedScript(2.0).contains("catch")
+                        && BrowserAddons.readerExtractScript().contains("catch"));
+
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
     }

@@ -122,7 +122,7 @@ public final class ListUpdater {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NavBLOK/2.6.1 (Android)");
+        conn.setRequestProperty("User-Agent", "NavBLOK/2.7 (Android)");
         if (conn.getResponseCode() != 200) {
             throw new Exception("HTTP " + conn.getResponseCode() + " en " + url);
         }
