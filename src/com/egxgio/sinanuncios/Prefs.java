@@ -86,6 +86,22 @@ public final class Prefs {
         p(ctx).edit().putStringSet("excluded", s).apply();
     }
 
+    // ---- Estado deseado del bloqueador (sobrevive a que maten el proceso) ----
+    public static int desiredState(Context ctx) {
+        return p(ctx).getInt("desired_state", NetPolicy.DESIRED_OFF);
+    }
+
+    public static long pauseUntil(Context ctx) {
+        return p(ctx).getLong("pause_until", 0);
+    }
+
+    public static void setDesiredState(Context ctx, int state, long pauseUntilMs) {
+        p(ctx).edit()
+                .putInt("desired_state", state)
+                .putLong("pause_until", pauseUntilMs)
+                .commit();
+    }
+
     // ---- Arranque automático ----
     public static boolean autoStart(Context ctx) {
         return p(ctx).getBoolean("autostart", false);

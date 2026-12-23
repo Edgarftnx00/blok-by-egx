@@ -305,15 +305,7 @@ public class MainActivity extends Activity {
         root.addView(warnText);
         warnButton = goldButton("Abrir ajustes de red");
         warnButton.setVisibility(View.GONE);
-        warnButton.setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
-            } catch (Exception ignored) {
-                try {
-                    startActivity(new Intent(Settings.ACTION_SETTINGS));
-                } catch (Exception ignored2) {}
-            }
-        });
+        warnButton.setOnClickListener(v -> openVpnOrNetworkSettings());
         root.addView(warnButton);
 
         batteryHint = text("Tu teléfono puede cerrar la app sola. "
@@ -514,6 +506,21 @@ public class MainActivity extends Activity {
         bootCard.addView(bootHint);
         root.addView(bootCard);
 
+        // Aviso: bloqueo sin VPN corta el internet al apagar BLOK
+        LinearLayout netCard = card();
+        netCard.addView(text("Si se va el internet", 16, GOLD, true));
+        TextView netHint = text("En Ajustes del teléfono \u2192 VPN \u2192 BLOK by EGX, "
+                + "NO actives \u201cBloquear conexiones sin VPN\u201d: si está activo, "
+                + "al apagar BLOK tu teléfono se queda sin internet. "
+                + "Déjalo apagado.", 12, GRAY_TEXT, false);
+        netHint.setPadding(0, dp(4), 0, 0);
+        netHint.setLineSpacing(dp(3), 1.0f);
+        netCard.addView(netHint);
+        Button netButton = goldButton("Revisar ajustes de VPN");
+        netButton.setOnClickListener(v -> openVpnOrNetworkSettings());
+        netCard.addView(netButton);
+        root.addView(netCard);
+
         // Reinicio de contador
         LinearLayout counterCard = card();
         counterCard.addView(text("Contador", 16, GOLD, true));
@@ -548,7 +555,7 @@ public class MainActivity extends Activity {
                 + "Proyecto personal en desarrollo." + "\n"
                 + "Desarrollado en Java para Android" + "\n"
                 + "(Android SDK \u00b7 VpnService)" + "\n"
-                + "Versi\u00f3n 2.4",
+                + "Versi\u00f3n 2.5",
                 12, GRAY_TEXT, false);
         about.setGravity(Gravity.CENTER);
         about.setPadding(0, dp(8), 0, 0);
@@ -802,6 +809,21 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    /** Abre Ajustes \u2192 VPN (o red) para revisar el bloqueo sin VPN. */
+    private void openVpnOrNetworkSettings() {
+        try {
+            startActivity(new Intent("android.net.vpn.SETTINGS"));
+            return;
+        } catch (Exception ignored) {}
+        try {
+            startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+        } catch (Exception ignored) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            } catch (Exception ignored2) {}
+        }
+    }
+
     private boolean privateDnsActive() {
         if (Build.VERSION.SDK_INT < 28) return false;
         try {
@@ -838,11 +860,12 @@ public class MainActivity extends Activity {
         String log = currentTab == 1 ? logString() : "";
         String info = currentTab == 2 ? listInfo() : "";
         boolean privDns = on && privateDnsActive();
+        boolean lockdown = AdBlockVpnService.lockdownEnabled;
         PowerManager pm = getSystemService(PowerManager.class);
         boolean battOk = pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
         String state = on + "|" + paused + "|" + today + "|" + week + "|" + total
                 + "|" + top + "|" + log + "|" + info
-                + "|" + privDns + "|" + battOk + "|" + currentTab;
+                + "|" + privDns + "|" + lockdown + "|" + battOk + "|" + currentTab;
         if (state.equals(lastUiState)) return;
         lastUiState = state;
 
@@ -860,10 +883,18 @@ public class MainActivity extends Activity {
         pauseButton.setText(paused ? "Seguir bloqueando" : "Pausar 5 minutos");
         todayText.setText(String.valueOf(today));
         totalText.setText("En total: " + total);
-        if (privDns) {
+        if (lockdown) {
+            warnText.setText("⚠ Tienes activo \u201cBloquear conexiones sin VPN\u201d. "
+                    + "Apágalo en Ajustes \u2192 VPN \u2192 BLOK by EGX, "
+                    + "o te quedas sin internet al apagar BLOK.");
+            warnText.setVisibility(View.VISIBLE);
+            warnButton.setText("Abrir ajustes de VPN");
+            warnButton.setVisibility(View.VISIBLE);
+        } else if (privDns) {
             warnText.setText("⚠ El DNS privado de tu teléfono está activo "
                     + "y se salta el bloqueo. Ponlo en Automático.");
             warnText.setVisibility(View.VISIBLE);
+            warnButton.setText("Abrir ajustes de red");
             warnButton.setVisibility(View.VISIBLE);
         } else {
             warnText.setVisibility(View.GONE);
