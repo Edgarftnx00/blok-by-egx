@@ -583,6 +583,42 @@ public class LogicTest {
                 && NetPolicy.dnsHealthAction(15, false) == 1
                 && NetPolicy.dnsHealthAction(15, true) == 2);
 
+        // --- v3.5: anuncios rapidísimos solo en navegador ---
+        String fastOn = BrowserAddons.fastAdsScript(true);
+        check("v3.5: detecta anuncio por marcas visibles",
+                fastOn.contains("ad-showing")
+                        && fastOn.contains(".ytp-ad-player-overlay")
+                        && fastOn.contains("anyVisible(AD)")
+                        && fastOn.contains("adForVideo(v,globalAd)"));
+        check("v3.5: silencia y acelera solo con anuncio activo",
+                fastOn.contains("if(!visible(v)||!adForVideo(v,globalAd))")
+                        && fastOn.contains("v.muted=true")
+                        && fastOn.contains("v.playbackRate=8"));
+        check("v3.5: pulsa Saltar solo visible y habilitado",
+                fastOn.contains(".ytp-skip-ad-button")
+                        && fastOn.contains("visible(skipBtns[i])")
+                        && fastOn.contains("!skipBtns[i].disabled")
+                        && fastOn.contains("skipBtns[i].click()"));
+        check("v3.5: restaura velocidad volumen y silencio",
+                fastOn.contains("__navblokOrig")
+                        && fastOn.contains("v.playbackRate=v.__navblokOrig.rate")
+                        && fastOn.contains("v.volume=v.__navblokOrig.volume")
+                        && fastOn.contains("v.muted=v.__navblokOrig.muted"));
+        check("v3.5: vigilante idempotente y reversible al apagar",
+                fastOn.contains("window.__navblokFastAds.timer")
+                        && fastOn.contains("setInterval(tick,250)")
+                        && BrowserAddons.fastAdsScript(false)
+                                .contains("clearInterval")
+                        && BrowserAddons.fastAdsScript(false)
+                                .contains("restoreAll()"));
+        check("v3.5: se aplica al cargar y script protegido",
+                BrowserAddons.applyOnLoadScript(false, false, true)
+                        .contains("__navblokFastAds")
+                        && !BrowserAddons.applyOnLoadScript(false, false, false)
+                                .contains("setInterval(tick,250)")
+                        && fastOn.contains("try{")
+                        && fastOn.contains("catch(e)"));
+
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
     }
