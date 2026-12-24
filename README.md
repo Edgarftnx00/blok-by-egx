@@ -6,7 +6,7 @@ Solo intercepta consultas DNS (UDP 53): bloquea dominios de anuncios y
 rastreadores con NXDOMAIN y reenvía el resto al DNS elegido (Cloudflare/Google/Quad9).
 El resto del tráfico no pasa por la VPN.
 
-- Paquete: `com.egxgio.sinanuncios`, versión 3.4, minSdk 26, targetSdk 34.
+- Paquete: `com.egxgio.sinanuncios`, versión 3.5, minSdk 26, targetSdk 34.
 - Lista de bloqueo: `assets/blocklist.txt` (114,937 dominios en v1.3, actualizable en línea desde v2.0),
   fusión de StevenBlack/hosts + OISD small (descargadas el 2026-12-23)
   + `extra-blocklist.txt` propia, deduplicada y podada con
@@ -26,10 +26,25 @@ Solo correr:
 
 ## Limitaciones honestas
 
-- No quita anuncios de YouTube/Instagram (vienen de sus propios dominios).
+- No quita anuncios dentro de apps oficiales de video/redes (vienen de
+  sus propios dominios); en el navegador NavBLOK sí puede acelerar y
+  saltar anuncios web cuando el reproductor lo permite.
 - Android permite una sola VPN a la vez: no va junto con Proton/WARP.
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
+
+## Novedades v3.5 (anuncios rapidísimos en el navegador)
+
+- Nuevo complemento **⚡ Anuncios rapidísimos**, encendido por defecto
+  en Complementos del navegador: en páginas de video web detecta el
+  anuncio por marcas visibles del reproductor, lo silencia, lo pone a
+  8x y pulsa Saltar cuando ese botón existe y está visible. Al
+  terminar restaura velocidad, volumen y silencio originales; el
+  video normal no se acelera.
+- Honesto: solo funciona dentro del navegador de NavBLOK, no en apps
+  oficiales. Si un sitio cambia su reproductor, puede no detectarlo.
+- Implementación propia, sin copiar código de otros proyectos.
+- Gracias a los reportes seguimos actualizando.
 
 ## Novedades v3.4 (bloqueo completo, lista propia y aprendizaje)
 

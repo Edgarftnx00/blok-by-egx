@@ -1,5 +1,14 @@
 # Cambios
 
+## v3.5 (2026-12-23) — anuncios rapidísimos en el navegador
+
+- Complemento nuevo **⚡ Anuncios rapidísimos** (encendido por
+  defecto): en videos web detecta el anuncio, lo silencia, lo acelera
+  a 8x y pulsa Saltar cuando se puede; al terminar restaura
+  velocidad, volumen y silencio. El video normal no se toca.
+- Solo en el navegador de NavBLOK, no en apps oficiales.
+- Gracias a los reportes seguimos actualizando.
+
 ## v3.4 (2026-12-23) — bloqueo completo, lista propia y aprendizaje
 
 - Configuración ganadora guardada en `docs/BLOQUEO-CONFIG.md`
