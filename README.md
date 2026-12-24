@@ -6,7 +6,7 @@ Solo intercepta consultas DNS (UDP 53): bloquea dominios de anuncios y
 rastreadores con NXDOMAIN y reenvía el resto al DNS elegido (Cloudflare/Google/Quad9).
 El resto del tráfico no pasa por la VPN.
 
-- Paquete: `com.egxgio.sinanuncios`, versión 3.5, minSdk 26, targetSdk 34.
+- Paquete: `com.egxgio.sinanuncios`, versión 3.6, minSdk 26, targetSdk 34.
 - Lista de bloqueo: `assets/blocklist.txt` (114,937 dominios en v1.3, actualizable en línea desde v2.0),
   fusión de StevenBlack/hosts + OISD small (descargadas el 2026-12-23)
   + `extra-blocklist.txt` propia, deduplicada y podada con
@@ -32,6 +32,29 @@ Solo correr:
 - Android permite una sola VPN a la vez: no va junto con Proton/WARP.
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
+
+## Novedades v3.6 (bloqueo todavía más potente)
+
+- **Bloqueo completo** sube de HaGeZi Pro a **HaGeZi Ultimate**,
+  manteniendo la unión con OISD big, AdGuard DNS filter, StevenBlack,
+  la lista propia NavBLOK y los dominios aprendidos en el teléfono.
+- **Casinos y apuestas también**: Ultimate no incluye la lista
+  Gambling de HaGeZi (es aparte), así que se suma **HaGeZi Gambling
+  medium** (~115,712 dominios) en cada actualización, también en
+  modo normal, más una semilla embebida de casinos conocidos
+  (caliente.mx, codere.mx, bet365, 1xbet, stake…) para bloquear
+  desde la instalación. Unión total medida el 2026-12-23:
+  **645,852 dominios** deduplicados y podados. Draftea no se
+  bloquea.
+- Protección intacta: bancos, redes, gobierno, Spotify, YouTube y
+  HONOR nunca se bloquean por raíz; la lista activa nunca se encoge y
+  el fail-open sigue absoluto para no dejarte sin internet.
+- Navegador reforzado con reglas cosméticas seguras propias para
+  esconder huecos y marcos de anuncios conocidos, sin comodines
+  amplios que escondan contenido bueno. Reversible al apagarlo.
+- Honesto: Ultimate es más estricta y alguna página puede pedir
+  Pausar 5 minutos o lista blanca. Gracias a los reportes seguimos
+  actualizando.
 
 ## Novedades v3.5 (anuncios rapidísimos en el navegador)
 

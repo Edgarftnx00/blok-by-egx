@@ -619,6 +619,58 @@ public class LogicTest {
                         && fastOn.contains("try{")
                         && fastOn.contains("catch(e)"));
 
+        // --- v3.6: bloqueo máximo sin romper raíces ni internet ---
+        String gaps36 = BrowserAddons.hideAdGapsScript(true);
+        check("v3.6: cosméticos seguros ampliados",
+                gaps36.contains("ad-container")
+                        && gaps36.contains("data-google-query-id")
+                        && gaps36.contains("amazon-adsystem.com")
+                        && gaps36.contains("taboola.com")
+                        && !gaps36.contains("[class*='ad']")
+                        && BrowserAddons.hideAdGapsScript(false)
+                                .contains("old.remove()"));
+        check("v3.6: raíces protegidas no se rompen",
+                LearnPolicy.breaksProtectedRoot("facebook.com")
+                        && LearnPolicy.breaksProtectedRoot("google.com")
+                        && !LearnPolicy.breaksProtectedRoot("ads.example.com"));
+
+        // --- v3.6: casinos y apuestas ---
+        // Semilla embebida en la lista propia: bloquea desde la
+        // instalación; la lista grande Gambling se descarga al
+        // actualizar. Draftea (app de Edgar) no va en la semilla.
+        Set<String> ownList = new HashSet<>();
+        for (String path : new String[]{"navblok-blocklist.txt",
+                "assets/navblok-blocklist.txt"}) {
+            try {
+                for (String line : Files.readAllLines(Paths.get(path))) {
+                    line = line.trim().toLowerCase();
+                    if (!line.isEmpty() && !line.startsWith("#")) {
+                        ownList.add(line);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        check("v3.6 casino: semilla embebida presente",
+                ownList.contains("caliente.mx")
+                        && ownList.contains("codere.mx")
+                        && ownList.contains("bet365.com")
+                        && ownList.contains("1xbet.com")
+                        && ownList.contains("stake.com"));
+        check("v3.6 casino: bloqueo por sufijo de subdominios",
+                BlockList.matchesSuffix("ads.bet365.com", ownList)
+                        && BlockList.matchesSuffix("m.caliente.mx", ownList)
+                        && !BlockList.matchesSuffix("ejemplo.com", ownList));
+        check("v3.6 casino: Draftea no se bloquea",
+                !BlockList.matchesSuffix("draftea.com", ownList)
+                        && !BlockList.matchesSuffix("draftea.com.mx", ownList));
+        boolean seedBreaksProtected = false;
+        for (String d : ownList) {
+            if (LearnPolicy.breaksProtectedRoot(d)) seedBreaksProtected = true;
+        }
+        check("v3.6 casino: semilla no rompe raíces protegidas",
+                !seedBreaksProtected
+                        && !V3Policy.isProtectedDomain("bet365.com"));
+
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
     }

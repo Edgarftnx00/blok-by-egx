@@ -1,5 +1,18 @@
 # Cambios
 
+## v3.6 (2026-12-23) — bloqueo todavía más potente
+
+- Bloqueo completo: HaGeZi Ultimate en vez de Pro, en unión con
+  OISD big, AdGuard DNS filter, StevenBlack, lista propia y
+  aprendidos locales.
+- Casinos y apuestas: se suma HaGeZi Gambling medium (~115,712
+  dominios; Ultimate no la incluía) en cada actualización y una
+  semilla embebida de casinos conocidos. Unión total medida:
+  645,852 dominios podados. Draftea no se bloquea.
+- Raíces protegidas, lista que nunca se encoge y fail-open absoluto
+  intactos. Navegador con reglas cosméticas seguras ampliadas.
+- Gracias a los reportes seguimos actualizando.
+
 ## v3.5 (2026-12-23) — anuncios rapidísimos en el navegador
 
 - Complemento nuevo **⚡ Anuncios rapidísimos** (encendido por

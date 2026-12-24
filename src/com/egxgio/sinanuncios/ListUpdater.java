@@ -28,11 +28,17 @@ public final class ListUpdater {
     // del proyecto de cada una en el teléfono del usuario.
     private static final String URL_OISD_BIG = "https://big.oisd.nl/domainswild";
     private static final String URL_HAGEZI =
-            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.txt";
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/ultimate.txt";
     private static final String URL_ADGUARD =
             "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt";
     private static final String URL_STEVENBLACK =
             "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+    // Casinos y apuestas (v3.6): HaGeZi Ultimate NO incluye la lista
+    // Gambling (es aparte); sin esto bet365/1xbet/codere.mx pasaban.
+    // Medium = dominios de casino/apuestas conocidos (Top 1M/10M),
+    // no la completa de 734k que pesaría demasiado en el teléfono.
+    private static final String URL_GAMBLING =
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling.medium.txt";
     // Anti-phishing (Phishing Army) y anti-minería (NoCoin), gratis.
     private static final String URL_PHISHING =
             "https://phishing.army/download/phishing_army_blocklist.txt";
@@ -102,6 +108,10 @@ public final class ListUpdater {
         }
         try { domains.addAll(downloadStevenBlack()); sourcesOk++; } catch (Exception ignored) {}
         if (sourcesOk == 0) throw new Exception("sin fuentes disponibles");
+        // Casinos/apuestas siempre (también en modo normal), pero no
+        // cuenta como fuente de anuncios: si solo esta responde, no
+        // debe reemplazar la lista buena anterior.
+        try { domains.addAll(downloadWildcard(URL_GAMBLING)); } catch (Exception ignored) {}
         domains.addAll(BlockList.readAsset(ctx, "extra-blocklist.txt"));
         domains.addAll(BlockList.readAsset(ctx, "navblok-blocklist.txt"));
         // Ninguna lista externa puede tumbar bancos/redes/gobierno:
@@ -206,7 +216,7 @@ public final class ListUpdater {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NavBLOK/3.5 (Android)");
+        conn.setRequestProperty("User-Agent", "NavBLOK/3.6 (Android)");
         if (conn.getResponseCode() != 200) {
             throw new Exception("HTTP " + conn.getResponseCode() + " en " + url);
         }
@@ -214,7 +224,7 @@ public final class ListUpdater {
                 conn.getInputStream(), StandardCharsets.UTF_8));
     }
 
-    /** Wildcard "*.dominio" (OISD small/big, HaGeZi Pro). */
+    /** Wildcard "*.dominio" (OISD small/big, HaGeZi Ultimate). */
     static Set<String> downloadWildcard(String url) throws Exception {
         Set<String> out = new HashSet<>();
         try (BufferedReader br = open(url)) {

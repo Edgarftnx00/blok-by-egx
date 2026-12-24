@@ -31,10 +31,18 @@ de script y ningún filtro DNS las puede pasar; no se promete 100%).
 ## v3.4: bloqueo completo + aprendizaje local
 
 - Interruptor **Bloqueo completo** (encendido): descarga en el
-  teléfono OISD big + HaGeZi Pro + AdGuard DNS filter + StevenBlack
-  + lista NavBLOK propia, deduplicado y podado por sufijos
-  (~470,000 dominios medidos 2026-12-23). Apagado = lista ligera
-  ganadora de siempre (OISD small + StevenBlack).
+  teléfono OISD big + HaGeZi Ultimate + AdGuard DNS filter + StevenBlack
+  + lista NavBLOK propia, deduplicado y podado por sufijos.
+  Apagado = lista ligera ganadora de siempre (OISD small + StevenBlack).
+- **Casinos y apuestas (v3.6)**: HaGeZi Ultimate NO incluye la lista
+  Gambling (verificado 2026-12-23: solo 405 de sus 115,712 dominios
+  ya venían; bet365/1xbet/codere.mx pasaban). Se descarga HaGeZi
+  Gambling medium en cada actualización (también en modo normal,
+  sin contar como fuente de anuncios para no reemplazar la lista
+  buena) + semilla embebida de 45 casinos conocidos en
+  `navblok-blocklist.txt`. Unión completa medida: 645,852 dominios
+  podados (+114,520 contra sin casino). La lista Gambling no trae
+  ninguna raíz protegida y Draftea no se bloquea.
 - **Aprendizaje local**: candidatos por patrón (ads/analytics/
   tracking/banner/popunder…) repetidos; auto-bloqueo solo
   subdominios obvios vistos 5+ veces; lo demás se pregunta en
@@ -49,7 +57,8 @@ de script y ningún filtro DNS las puede pasar; no se promete 100%).
 | Lista | Dominios | Licencia | Decisión |
 |---|---|---|---|
 | OISD big | 218,101 | GPL-3.0 | ✅ descarga en el teléfono |
-| HaGeZi Pro | 239,886 | GPL-3.0 | ✅ descarga en el teléfono |
+| HaGeZi Ultimate | 293,632 | GPL-3.0 | ✅ descarga en el teléfono |
+| HaGeZi Gambling medium | 115,712 | GPL-3.0 | ✅ casinos/apuestas, descarga en el teléfono |
 | AdGuard DNS filter | 207,982 | GPL-3.0 | ✅ descarga en el teléfono |
 | StevenBlack hosts | 91,975 | MIT | ✅ ya estaba |
 | OISD small | 69,666 | GPL-3.0 | ✅ modo normal |

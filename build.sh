@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(which javac)")")")}"
-ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
-BT="$ANDROID_HOME/build-tools/34.0.0"
-ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+TOOLS="$HOME/workspace/android-tools"
+export JAVA_HOME="$TOOLS/jdk"
+BT="$TOOLS/sdk/build-tools/34.0.0"
+ANDROID_JAR="$TOOLS/sdk/platforms/android-34/android.jar"
 export PATH="$JAVA_HOME/bin:$PATH"
 
 rm -rf build
@@ -23,8 +23,8 @@ echo "== aapt2 link =="
   -A assets \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 21 \
-  --version-name 3.5 \
+  --version-code 22 \
+  --version-name 3.6 \
   --java build/gen \
   build/compiled/res.zip
 
@@ -51,12 +51,14 @@ if [ ! -f debug.keystore ]; then
 fi
 
 echo "== firmar =="
+mkdir -p "$HOME/workspace/your_files"
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android \
   --ks-key-alias egxdebug --key-pass pass:android \
-  --out "NavBLOK.apk" build/aligned.apk
+  --out "$HOME/workspace/your_files/egx-sin-anuncios.apk" build/aligned.apk
 
 echo "== verificar =="
-"$BT/apksigner" verify --verbose "NavBLOK.apk"
-"$BT/aapt2" dump badging "NavBLOK.apk" | head -8 || true
-ls -lh NavBLOK.apk
+"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/egx-sin-anuncios.apk"
+"$BT/aapt2" dump badging "$HOME/workspace/your_files/egx-sin-anuncios.apk" | head -8 || true
+cp "$HOME/workspace/your_files/egx-sin-anuncios.apk" "$HOME/workspace/your_files/EGX.apk"
+ls -lh "$HOME/workspace/your_files/egx-sin-anuncios.apk"
 echo "OK"

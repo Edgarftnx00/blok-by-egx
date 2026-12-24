@@ -1449,7 +1449,7 @@ public class MainActivity extends Activity {
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
                 conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("User-Agent", "NavBLOK/3.5 (Android)");
+                conn.setRequestProperty("User-Agent", "NavBLOK/3.6 (Android)");
                 if (conn.getResponseCode() != 200) {
                     throw new Exception("HTTP " + conn.getResponseCode());
                 }
@@ -1761,7 +1761,7 @@ public class MainActivity extends Activity {
         });
         fullRow.addView(fullSwitch);
         listCard.addView(fullRow);
-        listCard.addView(hint("Usa las listas públicas más grandes (cientos de miles de sitios de anuncios). Se descargan en tu teléfono; bancos, redes y gobierno nunca se bloquean."));
+        listCard.addView(hint("Usa las listas públicas más grandes (cientos de miles de sitios de anuncios, casinos y apuestas). Se descargan en tu teléfono; bancos, redes y gobierno nunca se bloquean."));
         LinearLayout learnRow = new LinearLayout(this);
         learnRow.setOrientation(LinearLayout.HORIZONTAL);
         learnRow.setGravity(Gravity.CENTER_VERTICAL);
