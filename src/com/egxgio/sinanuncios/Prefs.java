@@ -65,6 +65,15 @@ public final class Prefs {
         p(ctx).edit().putBoolean("addon_hide_gaps", on).apply();
     }
 
+    // Anuncios rapidísimos en el navegador (encendido por defecto)
+    public static boolean addonFastAds(Context ctx) {
+        return p(ctx).getBoolean("addon_fast_ads", true);
+    }
+
+    public static void setAddonFastAds(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("addon_fast_ads", on).apply();
+    }
+
     public static int addonVideoSpeedIndex(Context ctx) {
         return BrowserAddons.clampVideoSpeedIndex(
                 p(ctx).getInt("addon_video_speed", 0));

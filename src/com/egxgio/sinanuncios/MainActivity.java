@@ -1152,7 +1152,8 @@ public class MainActivity extends Activity {
 
     private void applyAddonsToPage() {
         runPageScript(BrowserAddons.applyOnLoadScript(
-                Prefs.addonDarkMode(this), Prefs.addonHideAdGaps(this)));
+                Prefs.addonDarkMode(this), Prefs.addonHideAdGaps(this),
+                Prefs.addonFastAds(this)));
     }
 
     private Switch addonSwitch(LinearLayout box, String title, String desc,
@@ -1182,6 +1183,16 @@ public class MainActivity extends Activity {
         box.setPadding(dp(22), dp(8), dp(22), dp(16));
         box.addView(hint("Poderes extra para el navegador, hechos en "
                 + "NavBLOK. Gratis, sin tienda y sin extensiones de Chrome."));
+
+        addonSwitch(box, "⚡ Anuncios rapidísimos",
+                "En videos web, si sale un anuncio lo silencia, lo pone "
+                + "rapidísimo y pulsa Saltar cuando se puede. Al terminar "
+                + "vuelve a la velocidad y volumen normales. Solo en el "
+                + "navegador de NavBLOK, no en apps oficiales.",
+                Prefs.addonFastAds(this), (button, checked) -> {
+                    Prefs.setAddonFastAds(this, checked);
+                    runPageScript(BrowserAddons.fastAdsScript(checked));
+                });
 
         addonSwitch(box, "🌙 Modo oscuro en páginas",
                 "Oscurece las páginas blancas para cuidar tus ojos. "
@@ -1438,7 +1449,7 @@ public class MainActivity extends Activity {
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
                 conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("User-Agent", "NavBLOK/3.4 (Android)");
+                conn.setRequestProperty("User-Agent", "NavBLOK/3.5 (Android)");
                 if (conn.getResponseCode() != 200) {
                     throw new Exception("HTTP " + conn.getResponseCode());
                 }

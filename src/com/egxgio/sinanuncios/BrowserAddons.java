@@ -81,7 +81,84 @@ final class BrowserAddons {
 
     /** Aplica los interruptores persistentes al cargar cada página. */
     static String applyOnLoadScript(boolean darkMode, boolean hideAdGaps) {
-        return darkModeScript(darkMode) + ";" + hideAdGapsScript(hideAdGaps);
+        return applyOnLoadScript(darkMode, hideAdGaps, true);
+    }
+
+    static String applyOnLoadScript(boolean darkMode, boolean hideAdGaps,
+                                    boolean fastAds) {
+        return darkModeScript(darkMode) + ";" + hideAdGapsScript(hideAdGaps)
+                + ";" + fastAdsScript(fastAds);
+    }
+
+    /**
+     * Anuncios rapidísimos (solo navegador NavBLOK, no apps oficiales):
+     * vigila la página y, solo si hay marcas visibles de anuncio en un
+     * reproductor web, silencia el video, lo pone a 8x y pulsa Saltar
+     * cuando ese botón existe y está visible. Al terminar el anuncio
+     * restaura velocidad, volumen y silencio originales; el video
+     * normal nunca se acelera. Implementación propia, sin código de
+     * otros proyectos. Apagarlo detiene el vigilante y restaura todo.
+     */
+    static String fastAdsScript(boolean on) {
+        if (!on) {
+            return "(function(){try{var st=window.__navblokFastAds;"
+                    + "if(st){if(st.timer)clearInterval(st.timer);"
+                    + "if(st.restoreAll)st.restoreAll();"
+                    + "window.__navblokFastAds=null;}"
+                    + "return 'off';}catch(e){return 'error';}})()";
+        }
+        return "(function(){try{"
+            + "if(window.__navblokFastAds&&window.__navblokFastAds.timer)"
+            + "return 'on';"
+            + "var AD='.ytp-ad-player-overlay,.ytp-ad-text,"
+            + ".ytp-ad-preview-text';"
+            + "var SKIP='.ytp-skip-ad-button,.ytp-ad-skip-button,"
+            + ".ytp-ad-skip-button-modern,.videoAdUiSkipButton,"
+            + ".ima-skip-button,[class~=skip-ad-button]';"
+            + "var touched=[];"
+            + "function visible(el){try{if(!el)return false;"
+            + "var r=el.getBoundingClientRect();"
+            + "if(r.width<=0||r.height<=0)return false;"
+            + "var cs=window.getComputedStyle(el);"
+            + "return cs.display!=='none'&&cs.visibility!=='hidden'"
+            + "&&cs.opacity!=='0';}catch(e){return false;}}"
+            + "function anyVisible(sel){var n=document.querySelectorAll(sel);"
+            + "for(var i=0;i<n.length;i++)if(visible(n[i]))return true;"
+            + "return false;}"
+            + "function restore(v){try{if(v&&v.__navblokOrig){"
+            + "v.playbackRate=v.__navblokOrig.rate;"
+            + "v.volume=v.__navblokOrig.volume;"
+            + "v.muted=v.__navblokOrig.muted;"
+            + "v.__navblokOrig=null;}}catch(e){}}"
+            + "function restoreAll(){for(var i=0;i<touched.length;i++)"
+            + "restore(touched[i]);touched=[];}"
+            + "function adForVideo(v,globalAd){if(globalAd)return true;"
+            + "var el=v;for(var i=0;i<7&&el;i++){"
+            + "var c=' '+(el.className||'')+' ';"
+            + "if(/[-_ ](ad-showing|ad-interrupting|ad-playing|video-ad)[-_ ]/"
+            + ".test(c))return true;el=el.parentElement;}return false;}"
+            + "function tick(){try{"
+            + "var skipBtns=document.querySelectorAll(SKIP);"
+            + "var skipVisible=false;"
+            + "for(var i=0;i<skipBtns.length;i++){"
+            + "if(visible(skipBtns[i])&&!skipBtns[i].disabled){"
+            + "skipVisible=true;"
+            + "try{skipBtns[i].click();}catch(e){}}}"
+            + "var globalAd=skipVisible||anyVisible(AD);"
+            + "var videos=document.querySelectorAll('video');"
+            + "for(var j=0;j<videos.length;j++){var v=videos[j];"
+            + "if(!visible(v)||!adForVideo(v,globalAd)){restore(v);continue;}"
+            + "if(!v.__navblokOrig){"
+            + "v.__navblokOrig={rate:v.playbackRate||1,"
+            + "volume:(typeof v.volume==='number'?v.volume:1),"
+            + "muted:!!v.muted};touched.push(v);}"
+            + "v.muted=true;v.volume=0;"
+            + "try{v.playbackRate=8;}catch(e){"
+            + "try{v.playbackRate=4;}catch(e2){}}}"
+            + "}catch(e){}}"
+            + "var timer=setInterval(tick,250);tick();"
+            + "window.__navblokFastAds={timer:timer,restoreAll:restoreAll};"
+            + "return 'on';}catch(e){return 'error';}})()";
     }
 
     /** Velocidad para todos los videos HTML5 de la página. */
