@@ -1,5 +1,77 @@
 # Cambios
 
+## v3.9 (2026-12-25) — interfaz nueva limpia, cifras completas
+
+- **Cifras que ya no se cortan**: en Registro, Semana y Total se
+  veían como "15,7…" porque el tamaño automático no encogía la
+  cifra y la cortaba con puntos. Ahora el tamaño se elige según la
+  longitud del número y nunca se usa corte con puntos: 15,764,
+  100,000 y cifras mayores se ven completas en Registro, en el
+  contador de Inicio, en el escudo del navegador y en el widget.
+- **Interfaz rediseñada completa**: superficies oscuras planas y
+  limpias, tarjetas sin degradados, dorado solo como acento,
+  encabezado alineado a la izquierda, pestañas discretas con el
+  dorado en la activa y botones secundarios claros. Inicio,
+  Registro, Navegador y Ajustes se ven como una app profesional.
+- **Estadísticas claras**: panel principal con escudo y la cifra
+  grande de "anuncios y rastreadores bloqueados" hoy y en total;
+  Registro con Hoy/Semana/Total en columnas limpias, cifra blanca
+  completa y etiqueta chica; página de inicio del navegador con
+  su escudo y conteo grande.
+- **Widget nuevo**: escudo, cifra grande de hoy completa, etiqueta
+  y estado, en la misma línea visual de la app.
+- Se mantiene todo lo de v3.8: Draftea abre sin sus anuncios de
+  terceros, casinos bloqueados, ya no se apaga solo con señal
+  débil y vuelve solo, pausa también en el navegador.
+- Gracias a los reportes seguimos actualizando.
+
+## v3.8 (2026-12-25) — anuncios de Draftea fuera, Draftea abre
+
+- **Sin anuncios en Draftea**: a pedido de Edgar, sus subdominios
+  de anuncios y rastreo (ads., tracking., analytics. y similares
+  en draftea.mx, draftea.com y draftea.me) se bloquean, y los
+  dominios de anuncios de terceros que usan las apps (AppLovin,
+  DoubleClick, Unity Ads, medición y rastreo) van también en la
+  lista propia para caer desde la instalación y en modo ligero.
+- **Draftea sigue abriendo**: su núcleo no se bloquea ni entra a
+  la lista de casinos. Límite honesto: anuncios propios servidos
+  desde el dominio principal de Draftea no se pueden quitar por
+  DNS sin tumbar la app; esos solo se van si Draftea los sirve
+  desde un dominio de anuncios.
+- Casinos y apuestas en general siguen bloqueados igual.
+- Gracias a los reportes seguimos actualizando.
+
+## v3.7 (2026-12-25) — ya no se apaga solo, Registro arreglado
+
+- **Ya no se apaga en automático**: con señal débil, unas cuantas
+  consultas fallidas ya no apagan el bloqueador. Ahora cuenta el
+  tiempo seguido sin respuesta (reconstruye a los 30 s) y, si la red
+  sigue caída a los 60 s, suelta el túnel para no dejarte sin
+  internet pero sigue esperando y **vuelve solo** cuando la red
+  responde, sin que tengas que encenderlo a mano.
+- **Registro arreglado**: el número ya no se parte en dos renglones
+  (15,764 se ve completo), la actividad reciente se guarda en el
+  teléfono y ya no amanece vacía, y "Lo que más se bloquea (en
+  total)" va en filas alineadas con el conteo dorado a la derecha.
+- **Draftea con candado**: draftea.mx, draftea.com y draftea.me
+  nunca se bloquean, aunque la lista de casinos descargada los
+  trajera. El candado ahora cubre también la lista principal para
+  bancos, redes, gobierno y servicios (incluye googlevideo.com,
+  cdninstagram.com, google.com.mx, bbva.com y banorte.com.mx).
+- **Bloqueo completo apagado = lista ligera al instante** (antes
+  apagarlo no hacía nada) y una actualización parcial con mala red
+  ya no encoge la lista buena.
+- **Navegador**: Traducir y Lector limpio ya se ven (el diálogo se
+  cierra antes), la pausa de 5 minutos también pausa el navegador,
+  sus bloqueos cuentan en Hoy/Registro, girar el teléfono ya no
+  pierde la página ni el modo privado, los anuncios rapidísimos
+  solo aceleran el video con anuncio y un casino conocido también
+  se bloquea como página principal.
+- **Widget y contador honestos**: el widget se refresca al apagar
+  y al abrir la app, su número no se parte, y el contador ya no
+  retrocede si el teléfono mata la app.
+- Gracias a los reportes seguimos actualizando.
+
 ## v3.6 (2026-12-23) — bloqueo todavía más potente
 
 - Bloqueo completo: HaGeZi Ultimate en vez de Pro, en unión con

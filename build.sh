@@ -23,8 +23,8 @@ echo "== aapt2 link =="
   -A assets \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 22 \
-  --version-name 3.6 \
+  --version-code 25 \
+  --version-name 3.9 \
   --java build/gen \
   build/compiled/res.zip
 
@@ -54,11 +54,13 @@ echo "== firmar =="
 mkdir -p "$HOME/workspace/your_files"
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android \
   --ks-key-alias egxdebug --key-pass pass:android \
-  --out "$HOME/workspace/your_files/egx-sin-anuncios.apk" build/aligned.apk
+  --out "$HOME/workspace/your_files/NavBLOK.apk" build/aligned.apk
 
 echo "== verificar =="
-"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/egx-sin-anuncios.apk"
-"$BT/aapt2" dump badging "$HOME/workspace/your_files/egx-sin-anuncios.apk" | head -8 || true
-cp "$HOME/workspace/your_files/egx-sin-anuncios.apk" "$HOME/workspace/your_files/EGX.apk"
-ls -lh "$HOME/workspace/your_files/egx-sin-anuncios.apk"
+"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/NavBLOK.apk"
+"$BT/aapt2" dump badging "$HOME/workspace/your_files/NavBLOK.apk" | head -8 || true
+cp "$HOME/workspace/your_files/NavBLOK.apk" "$HOME/workspace/your_files/EGX.apk"
+rm -f "$HOME/workspace/your_files/NavBLOK.zip"
+(cd "$HOME/workspace/your_files" && zip -q NavBLOK.zip NavBLOK.apk)
+ls -lh "$HOME/workspace/your_files/NavBLOK.apk" "$HOME/workspace/your_files/NavBLOK.zip"
 echo "OK"

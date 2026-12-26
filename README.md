@@ -1,18 +1,18 @@
 # NavBLOK
 
-App Android de Edgar: navegador sin anuncios, gratis, además de bloqueadora de anuncios para todo el teléfono con
+App Android de Edgar Giovani Escamilla (@_egxgio): navegador sin anuncios, gratis, además de bloqueadora de anuncios para todo el teléfono con
 VPN local.
 Solo intercepta consultas DNS (UDP 53): bloquea dominios de anuncios y
 rastreadores con NXDOMAIN y reenvía el resto al DNS elegido (Cloudflare/Google/Quad9).
 El resto del tráfico no pasa por la VPN.
 
-- Paquete: `com.egxgio.sinanuncios`, versión 3.6, minSdk 26, targetSdk 34.
+- Paquete: `com.egxgio.sinanuncios`, versión 3.9, minSdk 26, targetSdk 34.
 - Lista de bloqueo: `assets/blocklist.txt` (114,937 dominios en v1.3, actualizable en línea desde v2.0),
   fusión de StevenBlack/hosts + OISD small (descargadas el 2026-12-23)
   + `extra-blocklist.txt` propia, deduplicada y podada con
   `merge_lists.py` (bloqueo por sufijo).
 - Sin librerías externas, solo framework Android. UI en español, negro/dorado.
-- APK final: `~/workspace/your_files/egx-sin-anuncios.apk` (firmado con
+- APK final: `~/workspace/your_files/NavBLOK.apk` (+ `NavBLOK.zip` de respaldo) (firmado con
   `debug.keystore` de este proyecto; guardar esa llave para futuras versiones).
 
 ## Recompilar
@@ -33,6 +33,54 @@ Solo correr:
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
 
+## Novedades v3.9 (interfaz nueva limpia, cifras completas)
+
+- **Interfaz rediseñada**: superficies oscuras planas, tarjetas
+  limpias, dorado solo como acento y estadísticas con escudo y
+  cifra grande de anuncios y rastreadores bloqueados en Inicio,
+  Registro, navegador y widget.
+- **Cifras completas siempre**: 15,764, 100,000 y más se ven
+  enteras, sin cortarse con puntos ni partirse en dos renglones.
+
+## Novedades v3.8 (anuncios de Draftea fuera, Draftea abre)
+
+- **Sin anuncios en Draftea**: sus subdominios de anuncios/rastreo
+  caen y los dominios de anuncios de terceros van en la lista
+  propia. **Draftea sigue abriendo** (no es casino bloqueado).
+  Anuncios propios desde su dominio principal no se pueden
+  quitar por DNS sin tumbar la app.
+
+## Novedades v3.7 (ya no se apaga solo, Registro arreglado)
+
+- **Ya no se apaga en automático**: con señal débil, unas cuantas
+  consultas fallidas ya no apagan el bloqueador. Ahora cuenta el
+  tiempo seguido sin respuesta (reconstruye a los 30 s) y, si la red
+  sigue caída a los 60 s, suelta el túnel para no dejarte sin
+  internet pero sigue esperando y **vuelve solo** cuando la red
+  responde, sin que tengas que encenderlo a mano.
+- **Registro arreglado**: el número ya no se parte en dos renglones
+  (15,764 se ve completo), la actividad reciente se guarda en el
+  teléfono y ya no amanece vacía, y "Lo que más se bloquea (en
+  total)" va en filas alineadas con el conteo dorado a la derecha.
+- **Draftea con candado** (v3.7; en v3.8 sus anuncios sí caen):
+  el núcleo draftea.mx, draftea.com y draftea.me no se bloquea,
+  aunque la lista de casinos descargada lo trajera. El candado ahora cubre también la lista principal para
+  bancos, redes, gobierno y servicios (incluye googlevideo.com,
+  cdninstagram.com, google.com.mx, bbva.com y banorte.com.mx).
+- **Bloqueo completo apagado = lista ligera al instante** (antes
+  apagarlo no hacía nada) y una actualización parcial con mala red
+  ya no encoge la lista buena.
+- **Navegador**: Traducir y Lector limpio ya se ven (el diálogo se
+  cierra antes), la pausa de 5 minutos también pausa el navegador,
+  sus bloqueos cuentan en Hoy/Registro, girar el teléfono ya no
+  pierde la página ni el modo privado, los anuncios rapidísimos
+  solo aceleran el video con anuncio y un casino conocido también
+  se bloquea como página principal.
+- **Widget y contador honestos**: el widget se refresca al apagar
+  y al abrir la app, su número no se parte, y el contador ya no
+  retrocede si el teléfono mata la app.
+- Gracias a los reportes seguimos actualizando.
+
 ## Novedades v3.6 (bloqueo todavía más potente)
 
 - **Bloqueo completo** sube de HaGeZi Pro a **HaGeZi Ultimate**,
@@ -44,7 +92,8 @@ Solo correr:
   modo normal, más una semilla embebida de casinos conocidos
   (caliente.mx, codere.mx, bet365, 1xbet, stake…) para bloquear
   desde la instalación. Unión total medida el 2026-12-23:
-  **645,852 dominios** deduplicados y podados. Draftea no se
+  **645,852 dominios** deduplicados y podados. Draftea abre sin
+  anuncios; no se
   bloquea.
 - Protección intacta: bancos, redes, gobierno, Spotify, YouTube y
   HONOR nunca se bloquean por raíz; la lista activa nunca se encoge y

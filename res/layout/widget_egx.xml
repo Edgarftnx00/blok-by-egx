@@ -5,30 +5,51 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
-    android:padding="12dp"
-    android:background="#161616">
+    android:padding="14dp"
+    android:background="#1B1B1D">
 
     <TextView
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="NavBLOK"
+        android:gravity="center"
+        android:text="🛡 NavBLOK"
         android:textColor="#D4AF37"
-        android:textSize="15sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/widget_estado"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Apagado"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp" />
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="1" />
 
     <TextView
         android:id="@+id/widget_contador"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Hoy: 0 bloqueados"
-        android:textColor="#BDBDBD"
-        android:textSize="12sp" />
+        android:gravity="center"
+        android:text="0"
+        android:textColor="#FFFFFF"
+        android:textSize="30sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="16sp"
+        android:autoSizeMaxTextSize="30sp"
+        android:autoSizeStepGranularity="1sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="bloqueados hoy"
+        android:textColor="#A8A8AD"
+        android:textSize="11sp"
+        android:maxLines="1" />
+
+    <TextView
+        android:id="@+id/widget_estado"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="Apagado"
+        android:textColor="#F2D57E"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:maxLines="1" />
 </LinearLayout>

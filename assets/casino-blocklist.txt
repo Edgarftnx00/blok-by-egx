@@ -1,0 +1,50 @@
+# Casinos y apuestas conocidos (semilla embebida de NavBLOK)
+# Creador: Edgar Giovani Escamilla · Licencia: MIT (curaduría propia)
+# Sirve para bloquear también la página principal en el navegador
+# NavBLOK; la lista grande se descarga al actualizar listas.
+# Draftea NO va como casino: abre sin anuncios (v3.8).
+caliente.mx
+codere.mx
+playdoit.mx
+ganabet.mx
+strendus.com.mx
+rushbet.co
+betcris.com
+betplay.com.co
+wplay.co
+bet365.com
+1xbet.com
+stake.com
+betano.com
+888casino.com
+pokerstars.com
+bwin.com
+betway.com
+betsson.com
+williamhill.com
+ladbrokes.com
+casino.com
+slots.com
+betmgm.com
+draftkings.com
+fanduel.com
+unibet.com
+pinnacle.com
+marathonbet.com
+melbet.com
+mostbet.com
+parimatch.com
+22bet.com
+leovegas.com
+casumo.com
+videoslots.com
+888poker.com
+partypoker.com
+ggpoker.com
+bodog.com
+bovada.lv
+ignitioncasino.eu
+betonline.ag
+mybookie.ag
+luckia.es
+sportium.es

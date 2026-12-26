@@ -94,7 +94,7 @@ public final class Prefs {
         BlockList.reloadWhitelist(ctx);
     }
 
-    // ---- Anti-salto DoH de Chrome/Brave (encendido por defecto) ----
+    // ---- Anti-salto DoH de navegadores (encendido por defecto) ----
     public static boolean antiBypassOn(Context ctx) {
         return p(ctx).getBoolean("anti_bypass_on", true);
     }
@@ -347,6 +347,17 @@ public final class Prefs {
     }
 
     public static void setListInfo(Context ctx, long when, int count) {
-        p(ctx).edit().putLong("list_updated", when).putInt("list_count", count).apply();
+        setListInfo(ctx, when, count, fullBlockOn(ctx));
+    }
+
+    /** Guarda también el modo: comparar tamaños solo dentro del mismo
+     *  modo, para que bajar a lista ligera a propósito no se rechace. */
+    public static void setListInfo(Context ctx, long when, int count, boolean full) {
+        p(ctx).edit().putLong("list_updated", when).putInt("list_count", count)
+                .putBoolean("list_full", full).apply();
+    }
+
+    public static boolean listWasFull(Context ctx) {
+        return p(ctx).getBoolean("list_full", true);
     }
 }

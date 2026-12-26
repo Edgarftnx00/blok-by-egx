@@ -148,7 +148,7 @@ public class LogicTest {
         check("navegador: subrecurso de anuncios se bloquea",
                 NetPolicy.shouldBlockBrowserRequest(
                         "https://doubleclick.net/ad.js", false, true));
-        check("navegador: página principal nunca se bloquea",
+        check("navegador: página principal normal no se bloquea",
                 !NetPolicy.shouldBlockBrowserRequest(
                         "https://doubleclick.net/", true, true));
         check("navegador: sitio bueno pasa",
@@ -578,20 +578,20 @@ public class LogicTest {
                 !NetPolicy.shouldRstTcp("142.250.80.46", 443, true)
                         && !NetPolicy.shouldRstTcp("142.250.80.46", 53, true)
                         && !NetPolicy.shouldRstTcp("10.0.0.2", 443, true));
-        check("v3.4: salud DNS reconstruye y luego apaga limpio",
-                NetPolicy.dnsHealthAction(14, false) == 0
-                && NetPolicy.dnsHealthAction(15, false) == 1
-                && NetPolicy.dnsHealthAction(15, true) == 2);
+        check("v3.4: salud DNS por tiempo sostenido (v3.7)",
+                NetPolicy.dnsHealthAction(1000, 1000 + 29000, false, true) == 0
+                && NetPolicy.dnsHealthAction(1000, 1000 + 30000, false, true) == 1
+                && NetPolicy.dnsHealthAction(1000, 1000 + 45000, true, true) == 0
+                && NetPolicy.dnsHealthAction(1000, 1000 + 60000, true, true) == 2);
 
         // --- v3.5: anuncios rapidísimos solo en navegador ---
         String fastOn = BrowserAddons.fastAdsScript(true);
         check("v3.5: detecta anuncio por marcas visibles",
                 fastOn.contains("ad-showing")
                         && fastOn.contains(".ytp-ad-player-overlay")
-                        && fastOn.contains("anyVisible(AD)")
-                        && fastOn.contains("adForVideo(v,globalAd)"));
+                        && fastOn.contains("adForVideo(v)"));
         check("v3.5: silencia y acelera solo con anuncio activo",
-                fastOn.contains("if(!visible(v)||!adForVideo(v,globalAd))")
+                fastOn.contains("if(!visible(v)||!adForVideo(v))")
                         && fastOn.contains("v.muted=true")
                         && fastOn.contains("v.playbackRate=8"));
         check("v3.5: pulsa Saltar solo visible y habilitado",
@@ -660,9 +660,13 @@ public class LogicTest {
                 BlockList.matchesSuffix("ads.bet365.com", ownList)
                         && BlockList.matchesSuffix("m.caliente.mx", ownList)
                         && !BlockList.matchesSuffix("ejemplo.com", ownList));
-        check("v3.6 casino: Draftea no se bloquea",
-                !BlockList.matchesSuffix("draftea.com", ownList)
-                        && !BlockList.matchesSuffix("draftea.com.mx", ownList));
+        check("v3.8: núcleo Draftea abre, sus anuncios caen en lista",
+                !ownList.contains("draftea.mx")
+                        && !ownList.contains("draftea.com")
+                        && BlockList.matchesSuffix("ads.draftea.mx", ownList)
+                        && BlockList.matchesSuffix("tracking.draftea.com", ownList)
+                        && ownList.contains("applovin.com")
+                        && ownList.contains("doubleclick.net"));
         boolean seedBreaksProtected = false;
         for (String d : ownList) {
             if (LearnPolicy.breaksProtectedRoot(d)) seedBreaksProtected = true;
@@ -670,6 +674,128 @@ public class LogicTest {
         check("v3.6 casino: semilla no rompe raíces protegidas",
                 !seedBreaksProtected
                         && !V3Policy.isProtectedDomain("bet365.com"));
+
+        // --- v3.7: errores de la auditoría + apagado automático ---
+        check("v3.7: ráfaga con señal débil ya no apaga solo",
+                NetPolicy.dnsHealthAction(5000, 5000 + 5000, false, true) == 0
+                && NetPolicy.dnsHealthAction(5000, 5000 + 15000, false, true) == 0);
+        check("v3.7: sin red no se apaga por salud DNS (vuelve solo)",
+                NetPolicy.dnsHealthAction(1000, 1000 + 300000, true, false) == 0
+                && NetPolicy.dnsHealthAction(0, 999999, false, true) == 0);
+        check("v3.8: núcleo Draftea protegido (abre sin anuncios)",
+                V3Policy.isProtectedDomain("draftea.mx")
+                && V3Policy.isProtectedDomain("www.draftea.mx")
+                && V3Policy.isProtectedDomain("api.draftea.com")
+                && V3Policy.isProtectedDomain("draftea.me")
+                && LearnPolicy.breaksProtectedRoot("draftea.mx"));
+        check("v3.7: raíces/CDN que faltaban protegidas",
+                V3Policy.isProtectedDomain("rr1.googlevideo.com")
+                && V3Policy.isProtectedDomain("scontent.cdninstagram.com")
+                && V3Policy.isProtectedDomain("www.google.com.mx")
+                && V3Policy.isProtectedDomain("www.bbva.com")
+                && V3Policy.isProtectedDomain("www.banorte.com.mx")
+                && !V3Policy.isProtectedDomain("bet365.com"));
+        check("v3.7: actualización parcial no encoge lista buena",
+                !NetPolicy.shouldAcceptUpdatedList(true, 200000, 645852, 1, 3)
+                && !NetPolicy.shouldAcceptUpdatedList(true, 400000, 645852, 3, 3)
+                && NetPolicy.shouldAcceptUpdatedList(true, 600000, 645852, 2, 3)
+                && NetPolicy.shouldAcceptUpdatedList(true, 645852, 645852, 3, 3));
+        check("v3.7: primera vez y cambio de modo sí aceptan",
+                NetPolicy.shouldAcceptUpdatedList(true, 500000, 0, 3, 3)
+                && NetPolicy.shouldAcceptUpdatedList(false, 120000, 0, 1, 1)
+                && !NetPolicy.shouldAcceptUpdatedList(false, 40000, 0, 1, 1));
+        check("v3.7: pausa también pausa el navegador",
+                !NetPolicy.shouldBlockBrowserRequest(
+                        "https://doubleclick.net/ad.js", false, true, true, false)
+                && !NetPolicy.shouldBlockBrowserRequest(
+                        "https://bet365.com/", true, true, true, true));
+        check("v3.7: casino principal bloqueado, sitio normal no",
+                NetPolicy.shouldBlockBrowserRequest(
+                        "https://www.bet365.com/", true, true, false, true)
+                && !NetPolicy.shouldBlockBrowserRequest(
+                        "https://ejemplo.com/", true, true, false, false)
+                && NetPolicy.shouldBlockBrowserRequest(
+                        "https://doubleclick.net/ad.js", false, true, false, false));
+        // Registro persistente: ida y vuelta del texto guardado.
+        java.util.List<QueryLog.Entry> sample = QueryLog.decode(
+                "18:20:01|1|ads.ejemplo.com\n18:19:55|0|ejemplo.com\nbasura");
+        check("v3.7: registro se guarda y se lee sin perder entradas",
+                sample.size() == 2
+                && sample.get(0).blocked
+                && "ads.ejemplo.com".equals(sample.get(0).domain)
+                && !sample.get(1).blocked
+                && QueryLog.decode(QueryLog.encode(sample)).size() == 2);
+        check("v3.7: rapidísimos sin atajo global de página",
+                !fastOn.contains("globalAd")
+                && fastOn.contains("adForVideo(v)")
+                && fastOn.contains("getBoundingClientRect"));
+        // Semilla de casinos embebida para el navegador.
+        Set<String> casinoSeed = new HashSet<>();
+        try {
+            for (String line : Files.readAllLines(
+                    Paths.get("assets/casino-blocklist.txt"))) {
+                line = line.trim().toLowerCase();
+                if (!line.isEmpty() && !line.startsWith("#")) casinoSeed.add(line);
+            }
+        } catch (Exception ignored) {}
+        check("v3.7: semilla casino navegador sin Draftea",
+                casinoSeed.contains("bet365.com")
+                && casinoSeed.contains("caliente.mx")
+                && !BlockList.matchesSuffix("draftea.mx", casinoSeed)
+                && !BlockList.matchesSuffix("www.draftea.mx", casinoSeed));
+
+        // --- v3.8: anuncios de Draftea fuera, Draftea abre ---
+        check("v3.8: subdominios de anuncios de Draftea bloqueados",
+                V3Policy.isDrafteaAdDomain("ads.draftea.mx")
+                && V3Policy.isDrafteaAdDomain("tracking.draftea.com")
+                && V3Policy.isDrafteaAdDomain("analytics.draftea.me")
+                && V3Policy.isDrafteaAdDomain("ad-server.draftea.mx")
+                && V3Policy.isDrafteaAdDomain("x.ads.draftea.mx"));
+        check("v3.8: núcleo y servicios de Draftea no son anuncios",
+                !V3Policy.isDrafteaAdDomain("draftea.mx")
+                && !V3Policy.isDrafteaAdDomain("www.draftea.mx")
+                && !V3Policy.isDrafteaAdDomain("api.draftea.com")
+                && !V3Policy.isDrafteaAdDomain("app.draftea.mx")
+                && !V3Policy.isDrafteaAdDomain("ads.ejemplo.com")
+                && !V3Policy.isDrafteaAdDomain(null));
+        check("v3.8: WhatsApp, bancos y Google siguen pasando",
+                V3Policy.isProtectedDomain("web.whatsapp.com")
+                && V3Policy.isProtectedDomain("www.bbva.mx")
+                && V3Policy.isProtectedDomain("www.banorte.com")
+                && V3Policy.isProtectedDomain("www.google.com")
+                && !V3Policy.isDrafteaAdDomain("web.whatsapp.com"));
+        check("v3.8: Draftea no es casino en el navegador (abre)",
+                !BlockList.matchesSuffix("draftea.mx", casinoSeed)
+                && !BlockList.matchesSuffix("www.draftea.mx", casinoSeed)
+                && BlockList.matchesSuffix("www.caliente.mx", casinoSeed));
+
+        // --- v3.9: cifras completas, nunca cortadas con elipsis ---
+        // Ancho estimado en negrita: ~0.58 x tamaño por carácter.
+        check("v3.9: 15,764 cabe completo en su columna",
+                "15,764".length() * 0.58
+                        * NumberFit.statTextSizeSp("15,764".length()) <= 96);
+        check("v3.9: 100,000 cabe completo en su columna",
+                "100,000".length() * 0.58
+                        * NumberFit.statTextSizeSp("100,000".length()) <= 96);
+        check("v3.9: 1,000,000 cabe completo en su columna",
+                "1,000,000".length() * 0.58
+                        * NumberFit.statTextSizeSp("1,000,000".length()) <= 96);
+        check("v3.9: cifra chica se ve grande (301)",
+                NumberFit.statTextSizeSp(3) >= 24
+                && NumberFit.heroTextSizeSp(3) == 56);
+        check("v3.9: héroe 100,000 y 1,000,000 caben en la tarjeta",
+                "100,000".length() * 0.58
+                        * NumberFit.heroTextSizeSp(7) <= 300
+                && "1,000,000".length() * 0.58
+                        * NumberFit.heroTextSizeSp(9) <= 300);
+        check("v3.9: escudo navegador 15,764 y 100,000 caben",
+                NumberFit.shieldTextSizeSp(8) <= 12
+                && NumberFit.shieldTextSizeSp(10) <= 11);
+        check("v3.9: a más dígitos, letra igual o menor (nunca mayor)",
+                NumberFit.statTextSizeSp(3) >= NumberFit.statTextSizeSp(6)
+                && NumberFit.statTextSizeSp(6) >= NumberFit.statTextSizeSp(7)
+                && NumberFit.statTextSizeSp(7) >= NumberFit.statTextSizeSp(9)
+                && NumberFit.heroTextSizeSp(5) >= NumberFit.heroTextSizeSp(9));
 
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);

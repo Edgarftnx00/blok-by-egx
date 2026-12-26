@@ -64,7 +64,7 @@ public class AdBlockVpnService extends VpnService {
     private void resumeFromPause() {
         paused = false;
         Prefs.setDesiredState(this, NetPolicy.DESIRED_ON, 0);
-        if (!active && !startVpn()) { failOpenStop(); return; }
+        if (!active && !startVpn()) { enterWaitingForNetwork(); return; }
         updateNotification();
         EgxWidget.refresh(this);
     }
@@ -75,9 +75,15 @@ public class AdBlockVpnService extends VpnService {
     private final Runnable rebuildRunnable = this::rebuildTunnel;
     private final Runnable watchdogRunnable = this::watchdog;
     private volatile long lastWidgetRefresh = 0;
-    private final java.util.concurrent.atomic.AtomicInteger dnsFailures =
-            new java.util.concurrent.atomic.AtomicInteger(0);
+    // Salud DNS por tiempo sostenido sin éxito (v3.7, ver NetPolicy).
+    private volatile long dnsFailureSince = 0;
     private volatile boolean healthRebuilt = false;
+    // Esperando red: túnel suelto (internet normal, fail-open) pero el
+    // servicio sigue vivo y el bloqueador vuelve solo al regresar la red.
+    private volatile boolean waitingForNetwork = false;
+    private volatile boolean networkWasLost = false;
+    private volatile boolean loopDead = false;
+    private final Runnable retryRunnable = this::retryFromWaiting;
     private volatile FileOutputStream tunOut;
     private final Object writeLock = new Object();
     private final Set<DatagramSocket> openSockets =
@@ -114,13 +120,20 @@ public class AdBlockVpnService extends VpnService {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
                     long handle = network.getNetworkHandle();
-                    boolean rebuild = NetPolicy.shouldRebuildTunnel(
-                            active, currentNetworkHandle, handle);
+                    // Si la red se había perdido, reconstruir aunque
+                    // vuelva la misma: el túnel viejo puede estar muerto.
+                    boolean rebuild = networkWasLost
+                            || NetPolicy.shouldRebuildTunnel(
+                                    active, currentNetworkHandle, handle);
+                    networkWasLost = false;
                     currentNetworkHandle = handle;
                     hasUnderlyingNetwork = true;
                     try { setUnderlyingNetworks(new Network[]{network}); }
                     catch (Exception ignored) {}
-                    if (rebuild) {
+                    if (waitingForNetwork) {
+                        handler.removeCallbacks(retryRunnable);
+                        handler.postDelayed(retryRunnable, 700);
+                    } else if (rebuild && active) {
                         handler.removeCallbacks(rebuildRunnable);
                         handler.postDelayed(rebuildRunnable, 700);
                     }
@@ -129,7 +142,7 @@ public class AdBlockVpnService extends VpnService {
                     // Recomputar: otra red (WiFi/datos) puede seguir viva
                     // aunque esta se haya perdido. Marcar "sin red" con
                     // red viva dejaba todo el DNS en SERVFAIL: sin internet.
-                    refreshUnderlyingNetwork();
+                    if (!refreshUnderlyingNetwork()) networkWasLost = true;
                 }
             };
             // Estado inicial sin esperar al primer aviso del sistema.
@@ -187,22 +200,120 @@ public class AdBlockVpnService extends VpnService {
     private synchronized void rebuildTunnel() {
         if (!active || paused) return;
         stopTunOnly();
-        if (!startVpn()) failOpenStop();
+        if (!startVpn()) enterWaitingForNetwork();
     }
 
-    /** Si el túnel murió en silencio, reiniciarlo o apagar limpio avisando. */
+    /**
+     * Falla transitoria (señal débil, cambio de red): soltar el túnel
+     * para no dejar sin internet, pero NO guardar apagado ni morir.
+     * El servicio sigue en primer plano, avisa y reintenta solo cada
+     * 30 s y en cuanto vuelva una red. Antes se apagaba en automático
+     * y ya no volvía hasta que Edgar lo encendía a mano.
+     */
+    private void enterWaitingForNetwork() {
+        if (paused) return;
+        waitingForNetwork = true;
+        stopTunOnly();
+        updateNotification();
+        EgxWidget.refresh(this);
+        handler.removeCallbacks(retryRunnable);
+        handler.postDelayed(retryRunnable, 30000);
+        handler.removeCallbacks(watchdogRunnable);
+        handler.postDelayed(watchdogRunnable, 15000);
+    }
+
+    /** Reintento desde espera: primero probar que el DNS responde de
+     *  verdad; solo entonces levantar el túnel otra vez. */
+    private void retryFromWaiting() {
+        if (!waitingForNetwork || paused) return;
+        if (Prefs.desiredState(this) != NetPolicy.DESIRED_ON) {
+            waitingForNetwork = false;
+            return;
+        }
+        new Thread(() -> {
+            boolean dnsOk = hasUnderlyingNetwork || refreshUnderlyingNetwork();
+            if (dnsOk) dnsOk = probeUpstreamDns();
+            final boolean ok = dnsOk;
+            handler.post(() -> {
+                if (!waitingForNetwork || paused) return;
+                if (ok) {
+                    synchronized (AdBlockVpnService.this) {
+                        if (startVpn()) {
+                            waitingForNetwork = false;
+                            dnsFailureSince = 0;
+                            healthRebuilt = false;
+                            updateNotification();
+                            EgxWidget.refresh(this);
+                            return;
+                        }
+                    }
+                }
+                handler.removeCallbacks(retryRunnable);
+                handler.postDelayed(retryRunnable, 30000);
+            });
+        }, "egx-dns-probe").start();
+    }
+
+    /** Pregunta directa (fuera del túnel) a los DNS de respaldo. */
+    private boolean probeUpstreamDns() {
+        byte[] query = buildProbeQuery();
+        java.util.List<String> upstreams = NetPolicy.upstreamOrder(
+                Prefs.dnsServers(this),
+                new String[]{"1.1.1.1", "8.8.8.8", "9.9.9.9"});
+        for (String upstream : upstreams) {
+            DatagramSocket socket = null;
+            try {
+                socket = new DatagramSocket();
+                if (!protect(socket)) continue;
+                socket.setSoTimeout(900);
+                InetAddress addr = InetAddress.getByName(upstream);
+                socket.send(new DatagramPacket(query, query.length, addr, 53));
+                byte[] buf = new byte[512];
+                DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                socket.receive(resp);
+                if (resp.getLength() >= 12 && u16(buf, 0) == 0x4E42) return true;
+            } catch (Exception ignored) {
+            } finally {
+                if (socket != null) socket.close();
+            }
+        }
+        return false;
+    }
+
+    private static byte[] buildProbeQuery() {
+        // Consulta A de example.com con ID fijo 0x4E42 ("NB").
+        String[] labels = {"example", "com"};
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(0x4E); out.write(0x42);
+        out.write(0x01); out.write(0x00);
+        out.write(0); out.write(1);
+        out.write(0); out.write(0); out.write(0); out.write(0);
+        out.write(0); out.write(0);
+        for (String label : labels) {
+            out.write(label.length());
+            for (char c : label.toCharArray()) out.write(c);
+        }
+        out.write(0); out.write(0); out.write(1); out.write(0); out.write(1);
+        return out.toByteArray();
+    }
+
+    /** Si el túnel murió en silencio, reiniciarlo o esperar red avisando.
+     *  Revisa cada 15 s (antes 60: el DNS podía quedar muerto un minuto). */
     private void watchdog() {
-        if (active && (loopThread == null || !loopThread.isAlive())) {
+        if (active && (loopDead || loopThread == null || !loopThread.isAlive())) {
             synchronized (this) {
-                if (active && (loopThread == null || !loopThread.isAlive())) {
+                if (active && (loopDead || loopThread == null
+                        || !loopThread.isAlive())) {
                     stopTunOnly();
                     if (!paused && Prefs.desiredState(this) == NetPolicy.DESIRED_ON) {
-                        if (!startVpn()) { failOpenStop(); return; }
+                        if (!startVpn()) { enterWaitingForNetwork(); return; }
                     }
                 }
             }
         }
-        if (active || paused) handler.postDelayed(watchdogRunnable, 60000);
+        if (active || paused || waitingForNetwork) {
+            handler.postDelayed(watchdogRunnable, 15000);
+        }
     }
 
     /**
@@ -211,6 +322,8 @@ public class AdBlockVpnService extends VpnService {
      */
     private void failOpenStop() {
         Prefs.setDesiredState(this, NetPolicy.DESIRED_OFF, 0);
+        waitingForNetwork = false;
+        handler.removeCallbacks(retryRunnable);
         handler.removeCallbacks(resumeRunnable);
         handler.removeCallbacks(rebuildRunnable);
         handler.removeCallbacks(watchdogRunnable);
@@ -239,6 +352,9 @@ public class AdBlockVpnService extends VpnService {
         try { lockdownEnabled = Build.VERSION.SDK_INT >= 29 && isLockdownEnabled(); } catch (Throwable ignored) {}
         if (ACTION_STOP.equals(action)) {
             Prefs.setDesiredState(this, NetPolicy.DESIRED_OFF, 0);
+            waitingForNetwork = false;
+            dnsFailureSince = 0;
+            handler.removeCallbacks(retryRunnable);
             handler.removeCallbacks(resumeRunnable);
             handler.removeCallbacks(rebuildRunnable);
             handler.removeCallbacks(watchdogRunnable);
@@ -282,14 +398,14 @@ public class AdBlockVpnService extends VpnService {
             // Aplicar cambios (apps excluidas). Si está en pausa, sigue en pausa.
             if (active) {
                 stopTunOnly();
-                if (!startVpn()) { failOpenStop(); return START_NOT_STICKY; }
+                if (!startVpn()) { enterWaitingForNetwork(); return START_STICKY; }
             }
         } else if (!active && !paused) {
             Prefs.setDesiredState(this, NetPolicy.DESIRED_ON, 0);
             if (!startVpn()) { failOpenStop(); return START_NOT_STICKY; }
         }
         handler.removeCallbacks(watchdogRunnable);
-        handler.postDelayed(watchdogRunnable, 60000);
+        handler.postDelayed(watchdogRunnable, 15000);
         UpdateJobService.schedule(this);
         if (ListUpdater.dueWeekly(this)) {
             ListUpdater.updateAsync(this, null);
@@ -319,6 +435,8 @@ public class AdBlockVpnService extends VpnService {
     @Override
     public void onRevoke() {
         Prefs.setDesiredState(this, NetPolicy.DESIRED_OFF, 0);
+        waitingForNetwork = false;
+        handler.removeCallbacks(retryRunnable);
         handler.removeCallbacks(resumeRunnable);
         handler.removeCallbacks(rebuildRunnable);
         handler.removeCallbacks(watchdogRunnable);
@@ -330,11 +448,15 @@ public class AdBlockVpnService extends VpnService {
 
     @Override
     public void onDestroy() {
+        waitingForNetwork = false;
+        handler.removeCallbacks(retryRunnable);
         handler.removeCallbacks(resumeRunnable);
         handler.removeCallbacks(rebuildRunnable);
         handler.removeCallbacks(watchdogRunnable);
         unregisterNetworkCallback();
         stopVpn();
+        // El widget no debe quedarse diciendo "Bloqueando" apagado.
+        EgxWidget.refresh(this);
         super.onDestroy();
     }
 
@@ -389,6 +511,7 @@ public class AdBlockVpnService extends VpnService {
         }
         active = true;
         running = true;
+        loopDead = false;
         // Pool acotado: una avalancha de consultas no crea miles de hilos/sockets.
         workers = new ThreadPoolExecutor(8, 32, 30, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(256),
@@ -413,6 +536,7 @@ public class AdBlockVpnService extends VpnService {
             try { old.close(); } catch (IOException ignored) {}
         }
         Stats.flush(this);
+        QueryLog.flush(this);
     }
 
     private synchronized void stopVpn() {
@@ -447,11 +571,15 @@ public class AdBlockVpnService extends VpnService {
                 : new Notification.Builder(this);
         return b.setContentTitle(paused
                         ? "NavBLOK en pausa"
+                        : waitingForNetwork
+                        ? "NavBLOK esperando red"
                         : "NavBLOK bloqueando")
                 .setContentText(lockdownEnabled
                         ? "Ojo: apaga \u201cBloquear conexiones sin VPN\u201d en Ajustes \u2192 VPN o te quedas sin internet al apagar NavBLOK"
                         : paused
                         ? "Vuelve solo en 5 minutos"
+                        : waitingForNetwork
+                        ? "La señal falló: tu internet sigue normal y el bloqueador vuelve solo"
                         : "Quitando anuncios de tus apps")
                 .setSmallIcon(R.drawable.ic_stat_blok)
                 .setContentIntent(openPi)
@@ -485,6 +613,7 @@ public class AdBlockVpnService extends VpnService {
             // túnel zombie: el DNS quedaría muerto. El watchdog lo revive
             // o apaga limpio; nunca dejarlo así en silencio.
             if (active && tun == myTun) {
+                loopDead = true;
                 handler.removeCallbacks(watchdogRunnable);
                 handler.post(watchdogRunnable);
             }
@@ -570,7 +699,7 @@ public class AdBlockVpnService extends VpnService {
     private void processDns(byte[] dns, DnsResponder responder) {
         String domain = parseQuestionName(dns);
         if (domain != null && blockList.isBlocked(domain)) {
-            QueryLog.record(domain, true);
+            QueryLog.record(this, domain, true);
             Stats.recordBlocked(this, domain);
             long nowMs = System.currentTimeMillis();
             if (nowMs - lastWidgetRefresh >= 60000) {
@@ -580,7 +709,7 @@ public class AdBlockVpnService extends VpnService {
             responder.respond(buildNxDomain(dns));
             return;
         }
-        if (domain != null) { QueryLog.record(domain, false); try { Prefs.observeAllowed(this, domain); } catch (Throwable ignored) {} }
+        if (domain != null) { QueryLog.record(this, domain, false); try { Prefs.observeAllowed(this, domain); } catch (Throwable ignored) {} }
         // Sin red real no hay a quién preguntar: responder error rápido
         // en vez de dejar cada app esperando hasta agotar su timeout.
         if (!hasUnderlyingNetwork && !refreshUnderlyingNetwork()) {
@@ -597,18 +726,24 @@ public class AdBlockVpnService extends VpnService {
             w.execute(() -> {
                 byte[] response = forwardDns(dns);
                 if (response != null) {
-                    dnsFailures.set(0);
+                    dnsFailureSince = 0;
                     healthRebuilt = false;
                 } else if (hasUnderlyingNetwork) {
-                    int fails = dnsFailures.incrementAndGet();
-                    int action = NetPolicy.dnsHealthAction(fails, healthRebuilt);
+                    // Tiempo sostenido sin éxito, no ráfaga de consultas:
+                    // con señal débil unas cuantas fallas seguidas ya no
+                    // apagan el bloqueador en automático.
+                    long nowMs = System.currentTimeMillis();
+                    if (dnsFailureSince == 0) dnsFailureSince = nowMs;
+                    int action = NetPolicy.dnsHealthAction(
+                            dnsFailureSince, nowMs, healthRebuilt, true);
                     if (action == 1) {
                         healthRebuilt = true;
-                        dnsFailures.set(0);
                         handler.removeCallbacks(rebuildRunnable);
                         handler.post(rebuildRunnable);
                     } else if (action == 2) {
-                        handler.post(this::failOpenStop);
+                        // Fail-open sin guardar apagado: suelta el túnel
+                        // y vuelve solo cuando la red responda.
+                        handler.post(this::enterWaitingForNetwork);
                     }
                 }
                 if (!active) return;

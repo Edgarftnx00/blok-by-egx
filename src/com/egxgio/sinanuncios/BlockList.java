@@ -22,9 +22,12 @@ public final class BlockList {
     private static final BlockList INSTANCE = new BlockList();
     public static final String UPDATED_FILE = "blocklist-updated.txt";
     public static final String SECURITY_FILE = "security-updated.txt";
+    public static final String CASINO_FILE = "casino-updated.txt";
 
     private volatile Set<String> domains = Collections.emptySet();
     private volatile Set<String> securityDomains = Collections.emptySet();
+    private volatile Set<String> casinoDomains = Collections.emptySet();
+    private volatile boolean securityLoaded = false;
     private volatile boolean securityEnabled = true;
     private volatile boolean antiBypassEnabled = true;
     private volatile Set<String> userWhitelist = Collections.emptySet();
@@ -50,17 +53,31 @@ public final class BlockList {
     public synchronized void load(Context ctx) {
         reloadWhitelist(ctx);
         loadSecurity(ctx);
+        loadCasino(ctx);
         if (loaded && !domains.isEmpty()) return;
         domains = loadMerged(ctx);
         loaded = true;
     }
 
-    /** Lista anti-phishing/minería: actualizada si existe, si no la embebida. */
+    /** Lista anti-phishing/minería: actualizada si existe, si no la embebida.
+     *  Se lee una sola vez por proceso (antes Ajustes la releía cada
+     *  segundo y se trababa); reload() la refresca tras actualizar. */
     public synchronized void loadSecurity(Context ctx) {
+        if (securityLoaded) return;
         Set<String> set = readFile(ctx, SECURITY_FILE);
         if (set.size() < 100) set = readAsset(ctx, "security-blocklist.txt");
         securityDomains = set;
+        securityLoaded = true;
     }
+
+    /** Casinos conocidos: semilla embebida + lista descargada si existe. */
+    public synchronized void loadCasino(Context ctx) {
+        Set<String> set = new HashSet<>(readAsset(ctx, "casino-blocklist.txt"));
+        set.addAll(readFile(ctx, CASINO_FILE));
+        casinoDomains = set;
+    }
+
+    public int casinoSize() { return casinoDomains.size(); }
 
     public int learnedSize() { return learned.size(); }
 
@@ -71,7 +88,9 @@ public final class BlockList {
     /** Recarga tras actualizar listas en línea. */
     public synchronized void reload(Context ctx) {
         domains = loadMerged(ctx);
+        securityLoaded = false;
         loadSecurity(ctx);
+        loadCasino(ctx);
         loaded = true;
     }
 
@@ -82,10 +101,17 @@ public final class BlockList {
      */
     private Set<String> loadMerged(Context ctx) {
         Set<String> embedded = readAsset(ctx, "blocklist.txt");
-        Set<String> updated = readUpdated(ctx);
         Set<String> merged = new HashSet<>(embedded);
         merged.addAll(readAsset(ctx, "extra-blocklist.txt"));
         merged.addAll(readAsset(ctx, "navblok-blocklist.txt"));
+        // v3.7: con Bloqueo completo apagado se usa SOLO la lista
+        // ligera embebida, al instante. Antes apagarlo no hacía nada
+        // porque la lista grande descargada seguía cargándose igual.
+        if (!Prefs.fullBlockOn(ctx)) {
+            source = "ligera embebida (bloqueo completo apagado)";
+            return merged;
+        }
+        Set<String> updated = readUpdated(ctx);
         if (NetPolicy.updatedListUsable(updated.size(), embedded.size())) {
             merged.addAll(updated);
             source = "embebida + actualizada";
@@ -154,10 +180,29 @@ public final class BlockList {
         // one.one.one.one) pero nunca a la lista blanca del usuario.
         if (NetPolicy.shouldBlockDohBypass(antiBypassEnabled, d, userOk)) return true;
         if (matchesSuffix(d, WHITELIST) || userOk) return false;
+        // v3.8: anuncios/rastreo de Draftea caen aunque su núcleo
+        // esté protegido (Edgar: quitar sus anuncios, que abra).
+        if (V3Policy.isDrafteaAdDomain(d)) return true;
+        // v3.7 candado total: una raíz protegida (bancos, redes,
+        // gobierno, núcleo de Draftea) jamás se bloquea, aunque la
+        // lista grande descargada la trajera.
+        if (V3Policy.isProtectedDomain(d)) return false;
         if (matchesSuffix(d, set)) return true;
-        if (!V3Policy.isProtectedDomain(d) && matchesSuffix(d, learned)) return true;
+        if (matchesSuffix(d, learned)) return true;
         return V3Policy.shouldBlockSecurity(securityEnabled, d,
                 matchesSuffix(d, securityDomains));
+    }
+
+    /** ¿Es un casino/apuestas conocido? Para bloquear también la
+     *  página principal en el navegador. Respeta lista blanca del
+     *  usuario y raíces protegidas (Draftea abre, no cae aquí). */
+    public boolean isCasinoBlocked(String domain) {
+        if (domain == null) return false;
+        String d = domain.toLowerCase(Locale.ROOT);
+        if (d.endsWith(".")) d = d.substring(0, d.length() - 1);
+        if (matchesSuffix(d, userWhitelist)) return false;
+        if (V3Policy.isProtectedDomain(d)) return false;
+        return matchesSuffix(d, casinoDomains);
     }
 
     /** ¿El dominio o alguno de sus padres está en el conjunto? */

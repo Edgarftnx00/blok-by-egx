@@ -172,11 +172,24 @@ final class NetPolicy {
         return antiBypass && dstPort == 443 && isDohIp(dstIp);
     }
 
-    /** Salud DNS: fallas seguidas reenviando con red supuestamente viva.
-     *  0 = seguir, 1 = reconstruir túnel, 2 = apagar limpio (fail-open). */
-    static int dnsHealthAction(int consecutiveFailures, boolean alreadyRebuilt) {
-        if (consecutiveFailures < 15) return 0;
-        return alreadyRebuilt ? 2 : 1;
+    // Salud DNS por TIEMPO sostenido sin un solo éxito (v3.7): antes
+    // bastaban 15 consultas fallidas en ráfaga (segundos con señal
+    // débil) para reconstruir y luego apagar el bloqueador solo, y ya
+    // no volvía. Ahora: reconstruir a los 30 s seguidos sin éxito y
+    // apagar limpio (fail-open) recién a los 60 s seguidos. Un solo
+    // éxito reinicia la cuenta; sin red real nunca se apaga por esto,
+    // porque al volver la red el filtro sigue vivo.
+    static final long DNS_REBUILD_AFTER_MS = 30000;
+    static final long DNS_FAILOPEN_AFTER_MS = 60000;
+
+    /** 0 = seguir, 1 = reconstruir túnel, 2 = apagar limpio (fail-open). */
+    static int dnsHealthAction(long failureSinceMs, long nowMs,
+                               boolean alreadyRebuilt, boolean hasNetwork) {
+        if (!hasNetwork || failureSinceMs <= 0) return 0;
+        long sustained = nowMs - failureSinceMs;
+        if (sustained >= DNS_FAILOPEN_AFTER_MS) return 2;
+        if (sustained >= DNS_REBUILD_AFTER_MS && !alreadyRebuilt) return 1;
+        return 0;
     }
 
     /** Descartar QUIC/DoH UDP 443 solo hacia IP DoH conocida. */
@@ -187,6 +200,26 @@ final class NetPolicy {
     /** La lista activa nunca debe quedar por debajo de la embebida buena. */
     static boolean updatedListUsable(int updatedSize, int embeddedSize) {
         return updatedSize >= 50000 && updatedSize >= embeddedSize / 2;
+    }
+
+    /**
+     * ¿Aceptar la lista recién descargada? (v3.7) Una actualización
+     * parcial con mala red no debe encoger la lista buena: en modo
+     * completo se exigen al menos 2 de las 3 fuentes principales y,
+     * si la anterior era del mismo modo, la nueva no puede bajar del
+     * 90% de la anterior. previousComparableSize = 0 si no hay anterior
+     * comparable (primera vez o cambio de modo a propósito).
+     */
+    static boolean shouldAcceptUpdatedList(boolean full, int newSize,
+                                           int previousComparableSize,
+                                           int mainSourcesOk,
+                                           int mainSourcesTotal) {
+        if (newSize < 50000) return false;
+        if (full && mainSourcesTotal > 0
+                && mainSourcesOk < Math.min(2, mainSourcesTotal)) return false;
+        if (previousComparableSize > 0
+                && newSize < previousComparableSize * 9L / 10L) return false;
+        return true;
     }
 
     // ---------- Navegador integrado (gratuito, sin pagos) ----------
@@ -260,14 +293,29 @@ final class NetPolicy {
 
     /**
      * Decisión de bloqueo dentro del navegador: se bloquean subrecursos
-     * (anuncios/rastreo) cuyo dominio está en la lista, pero nunca la
-     * página principal que el usuario pidió abrir ni esquemas internos
+     * (anuncios/rastreo) cuyo dominio está en la lista, pero no la
+     * página principal que el usuario pidió abrir (salvo casinos
+     * conocidos, v3.7) ni esquemas internos
      * (data:, blob:, about:), para no romper la navegación.
      */
     static boolean shouldBlockBrowserRequest(String url, boolean isMainFrame,
                                              boolean hostInBlocklist) {
-        if (isMainFrame || !hostInBlocklist) return false;
-        return browserHost(url) != null;
+        return shouldBlockBrowserRequest(url, isMainFrame, hostInBlocklist,
+                false, false);
+    }
+
+    /**
+     * v3.7: en pausa el navegador tampoco bloquea (la pausa es para
+     * que el sitio roto cargue). La página principal solo se bloquea
+     * si es un casino/apuestas conocido; cualquier otro sitio que el
+     * usuario pidió abrir carga, y solo caen sus anuncios/rastreo.
+     */
+    static boolean shouldBlockBrowserRequest(String url, boolean isMainFrame,
+                                             boolean hostInBlocklist,
+                                             boolean paused, boolean casinoHost) {
+        if (paused || browserHost(url) == null) return false;
+        if (isMainFrame) return casinoHost;
+        return hostInBlocklist;
     }
 
     // ---------- Descargas: solo archivo directo y público ----------

@@ -17,7 +17,7 @@ import java.util.Map;
 public final class Stats {
     private static final String PREFS = "stats";
     private static final int MAX_LAST = 30;
-    private static final long FLUSH_MS = 5000;
+    private static final long FLUSH_MS = 2000;
 
     private static boolean loaded = false;
     private static String day = "";
@@ -130,7 +130,9 @@ public final class Stats {
                 .putString("last", last)
                 .putString("by_day", serializeMap(BY_DAY))
                 .putString("by_domain", serializeMap(BY_DOMAIN))
-                .apply();
+                // commit (no apply), v3.7: si HONOR mata el proceso, el
+                // contador ya quedó en disco y no retrocede al abrir.
+                .commit();
         dirty = false;
         lastFlush = System.currentTimeMillis();
     }
@@ -174,15 +176,24 @@ public final class Stats {
 
     /** Top dominios bloqueados, "dominio ×N" por línea. */
     public static synchronized String topBlocked(Context ctx, int max) {
-        ensureLoaded(ctx);
-        if (BY_DOMAIN.isEmpty()) return "";
-        List<Map.Entry<String, Integer>> list = new ArrayList<>(BY_DOMAIN.entrySet());
-        list.sort((a, b) -> b.getValue() - a.getValue());
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < Math.min(max, list.size()); i++) {
-            if (i > 0) sb.append('\n');
-            sb.append(list.get(i).getKey()).append("  ×").append(list.get(i).getValue());
+        for (String[] pair : topBlockedPairs(ctx, max)) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(pair[0]).append("  ×").append(pair[1]);
         }
         return sb.toString();
+    }
+
+    /** Top en pares [dominio, conteo] para filas alineadas (v3.7). */
+    public static synchronized List<String[]> topBlockedPairs(Context ctx, int max) {
+        ensureLoaded(ctx);
+        List<Map.Entry<String, Integer>> list = new ArrayList<>(BY_DOMAIN.entrySet());
+        list.sort((a, b) -> b.getValue() - a.getValue());
+        List<String[]> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(max, list.size()); i++) {
+            out.add(new String[]{list.get(i).getKey(),
+                    String.valueOf(list.get(i).getValue())});
+        }
+        return out;
     }
 }

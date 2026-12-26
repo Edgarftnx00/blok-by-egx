@@ -23,7 +23,9 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -63,10 +65,11 @@ public class MainActivity extends Activity {
     private static final int GOLD = Color.parseColor("#D4AF37");
     private static final int GOLD_LIGHT = Color.parseColor("#F2D57E");
     private static final int GOLD_DARK = Color.parseColor("#A67C1A");
-    private static final int BG = Color.parseColor("#0B0B0B");
-    private static final int DARK_CARD = Color.parseColor("#1A1A1A");
-    private static final int CARD_STROKE = Color.parseColor("#33302A");
-    private static final int GRAY_TEXT = Color.parseColor("#C9C9C9");
+    private static final int BG = Color.parseColor("#0F0F10");
+    private static final int DARK_CARD = Color.parseColor("#1B1B1D");
+    private static final int SURFACE_2 = Color.parseColor("#262628");
+    private static final int CARD_STROKE = Color.parseColor("#2E2E30");
+    private static final int GRAY_TEXT = Color.parseColor("#A8A8AD");
     private static final int GREEN = Color.parseColor("#57D977");
     private static final int AMBER = Color.parseColor("#FFB300");
     private static final int RED = Color.parseColor("#FF6B60");
@@ -118,14 +121,15 @@ public class MainActivity extends Activity {
     private Button browserForwardButton;
     private ProgressBar browserProgress;
     private int browserBlocked = 0;
+    private AlertDialog addonsDialog;
     private boolean privateMode = false;
     private int currentTab = 0;
 
     private TextView statToday;
     private TextView statWeek;
     private TextView statTotal;
-    private TextView topText;
-    private TextView logText;
+    private LinearLayout topBox;
+    private LinearLayout logBox;
     private EditText logSearch;
 
     private TextView listInfoText;
@@ -191,6 +195,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        EgxWidget.refresh(this);
         lastUiState = "";
         handler.post(refresher);
         if (webView != null) webView.onResume();
@@ -206,6 +211,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        // Guardar contador y registro ya: si HONOR mata la app, nada
+        // retrocede ni se pierde.
+        Stats.flush(this);
+        QueryLog.flush(this);
+        EgxWidget.refresh(this);
         handler.removeCallbacks(refresher);
         if (webView != null) webView.onPause();
     }
@@ -242,17 +252,12 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(20), dp(18), dp(20), dp(18));
-        GradientDrawable cardBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#201C14"), DARK_CARD});
-        cardBg.setCornerRadius(dp(24));
-        cardBg.setStroke(dp(1), CARD_STROKE);
-        c.setBackground(cardBg);
-        c.setElevation(dp(4));
+        c.setPadding(dp(18), dp(18), dp(18), dp(18));
+        c.setBackground(rounded(DARK_CARD, 18, CARD_STROKE, 1));
+        c.setElevation(dp(0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(14);
+        lp.topMargin = dp(12);
         c.setLayoutParams(lp);
         return c;
     }
@@ -262,16 +267,11 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView badge = text(icon, 15, GOLD, true);
+        TextView badge = text(icon, 16, GOLD, true);
         badge.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.parseColor("#2A2413"));
-        circle.setStroke(dp(1), Color.parseColor("#4A3F1D"));
-        badge.setBackground(circle);
-        row.addView(badge, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        TextView t = text(title, 17, Color.WHITE, true);
-        t.setPadding(dp(12), 0, 0, 0);
+        row.addView(badge, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView t = text(title, 16, Color.WHITE, true);
+        t.setPadding(dp(8), 0, 0, 0);
         row.addView(t);
         return row;
     }
@@ -290,7 +290,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setMinHeight(dp(52));
         input.setPadding(dp(14), dp(10), dp(14), dp(10));
-        input.setBackground(rounded(Color.parseColor("#111111"), 14, CARD_STROKE, 1));
+        input.setBackground(rounded(SURFACE_2, 12, CARD_STROKE, 1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(12);
@@ -312,12 +312,11 @@ public class MainActivity extends Activity {
         b.setTextSize(16);
         b.setAllCaps(false);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(GOLD_LIGHT);
-        b.setMinHeight(dp(56));
+        b.setTextColor(Color.WHITE);
+        b.setMinHeight(dp(52));
         b.setPadding(dp(16), dp(10), dp(16), dp(10));
-        GradientDrawable bg = rounded(Color.parseColor("#211C0E"), 28,
-                Color.parseColor("#8A6D1F"), 1);
-        GradientDrawable mask = rounded(Color.WHITE, 28, Color.WHITE, 0);
+        GradientDrawable bg = rounded(SURFACE_2, 12, CARD_STROKE, 1);
+        GradientDrawable mask = rounded(Color.WHITE, 12, Color.WHITE, 0);
         b.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#55D4AF37")), bg, mask));
         b.setStateListAnimator(null);
@@ -332,21 +331,46 @@ public class MainActivity extends Activity {
         return String.format(Locale.US, "%,d", n);
     }
 
+    /** Número completo en una línea (v3.9). Sin elipsis y sin depender
+     *  del autoSize: el tamaño se elige por la longitud del texto
+     *  (NumberFit), así 15,764 y 100,000+ se ven enteros siempre.
+     *  El autoSize con ancho wrap_content ponía "15,7…" en el HONOR. */
+    private void autoSizeNumber(TextView t, int minSp, int maxSp) {
+        t.setSingleLine(true);
+        t.setEllipsize(null);
+        t.setIncludeFontPadding(false);
+        t.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** Pone un número con el tamaño que cabe completo en su caja. */
+    private void setStatNumber(TextView t, int value) {
+        if (t == null) return;
+        String txt = fmt(value);
+        t.setTextSize(NumberFit.statTextSizeSp(txt.length()));
+        t.setText(txt);
+    }
+
+    private void setHeroNumber(TextView t, int value) {
+        if (t == null) return;
+        String txt = fmt(value);
+        t.setTextSize(NumberFit.heroTextSizeSp(txt.length()));
+        t.setText(txt);
+    }
+
     private View buildUi() {
         // Estructura: contenido con scroll arriba, pestañas discretas abajo.
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable pageBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#171410"), BG, Color.BLACK});
-        outer.setBackground(pageBg);
+        outer.setBackgroundColor(BG);
 
         ScrollView scroll = new ScrollView(this);
         mainScroll = scroll;
         scroll.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(20), dp(22), dp(28));
+        root.setPadding(dp(18), dp(16), dp(18), dp(28));
         scroll.addView(root);
         outer.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -354,22 +378,21 @@ public class MainActivity extends Activity {
         // Encabezado: escudo + nombre, como una marca.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER);
+        header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(0, dp(8), 0, 0);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher_foreground);
         logo.setContentDescription("Logo de NavBLOK");
-        header.addView(logo, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        TextView title = text("NavBLOK", 30, GOLD_LIGHT, true);
+        header.addView(logo, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView title = text("NavBLOK", 24, Color.WHITE, true);
         title.setIncludeFontPadding(true);
         title.setPadding(dp(10), 0, 0, 0);
         header.addView(title);
         root.addView(header);
 
-        TextView subtitle = text("Navegador sin anuncios y bloqueador para todo el teléfono, gratis",
-                14, GRAY_TEXT, false);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(4), 0, 0);
+        TextView subtitle = text("Anuncios y rastreadores bloqueados en todo tu teléfono",
+                13, GRAY_TEXT, false);
+        subtitle.setPadding(dp(50), dp(2), 0, 0);
         root.addView(subtitle);
 
         homeSection = buildHome();
@@ -388,10 +411,9 @@ public class MainActivity extends Activity {
         // Pestañas abajo: acceso secundario, sin competir con Inicio.
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setBackground(rounded(Color.parseColor("#161410"), 28,
-                CARD_STROKE, 1));
-        tabs.setElevation(dp(10));
-        tabs.setPadding(dp(10), dp(8), dp(10), dp(10));
+        tabs.setBackgroundColor(Color.parseColor("#161617"));
+        tabs.setElevation(dp(0));
+        tabs.setPadding(dp(8), dp(6), dp(8), dp(6));
         tabHome = tabButton("⌂\nInicio", 0);
         tabBrowser = tabButton("🌐\nNavegador", 1);
         tabLog = tabButton("☰\nRegistro", 2);
@@ -418,9 +440,9 @@ public class MainActivity extends Activity {
                 left = insets.getSystemWindowInsetLeft();
                 right = insets.getSystemWindowInsetRight();
             }
-            root.setPadding(dp(22) + left, dp(20) + top, dp(22) + right, dp(28));
+            root.setPadding(dp(18) + left, dp(16) + top, dp(18) + right, dp(28));
             browserSection.setPadding(left, top, right, 0);
-            tabs.setPadding(dp(10) + left, dp(8), dp(10) + right, dp(10) + bottom);
+            tabs.setPadding(dp(8) + left, dp(6), dp(8) + right, dp(6) + bottom);
             return Build.VERSION.SDK_INT >= 30
                     ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
         });
@@ -449,17 +471,12 @@ public class MainActivity extends Activity {
 
     private void styleTab(Button b, boolean selected) {
         GradientDrawable bg;
-        if (selected) {
-            bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{GOLD_LIGHT, GOLD});
-            bg.setCornerRadius(dp(26));
-        } else {
-            bg = rounded(Color.TRANSPARENT, 26, Color.TRANSPARENT, 0);
-        }
-        GradientDrawable mask = rounded(Color.WHITE, 26, Color.WHITE, 0);
+        bg = rounded(selected ? SURFACE_2 : Color.TRANSPARENT, 14,
+                Color.TRANSPARENT, 0);
+        GradientDrawable mask = rounded(Color.WHITE, 14, Color.WHITE, 0);
         b.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#44D4AF37")), bg, mask));
-        b.setTextColor(selected ? Color.BLACK : GRAY_TEXT);
+        b.setTextColor(selected ? GOLD_LIGHT : GRAY_TEXT);
         b.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
     }
 
@@ -569,15 +586,24 @@ public class MainActivity extends Activity {
         updateCard.addView(updateReleaseButton);
         root.addView(updateCard);
 
-        // Contador en tarjeta: número grande de hoy, total abajo.
+        // Estadística principal limpia: escudo, cifra grande completa
+        // y etiqueta clara, como un panel de protección profesional.
         LinearLayout counterCard = card();
         LinearLayout.LayoutParams counterLp =
                 (LinearLayout.LayoutParams) counterCard.getLayoutParams();
         counterLp.topMargin = dp(22);
+        TextView shieldLabel = text("🛡  ANUNCIOS Y RASTREADORES BLOQUEADOS",
+                11, GOLD, true);
+        shieldLabel.setGravity(Gravity.CENTER);
+        shieldLabel.setSingleLine(true);
+        shieldLabel.setEllipsize(null);
+        counterCard.addView(shieldLabel);
         todayText = text("0", 56, Color.WHITE, true);
         todayText.setGravity(Gravity.CENTER);
+        todayText.setPadding(0, dp(8), 0, 0);
+        autoSizeNumber(todayText, 28, 56);
         counterCard.addView(todayText);
-        TextView todayLabel = text("anuncios bloqueados hoy", 14, GOLD_LIGHT, true);
+        TextView todayLabel = text("hoy", 13, GRAY_TEXT, false);
         todayLabel.setGravity(Gravity.CENTER);
         counterCard.addView(todayLabel);
         View divider = new View(this);
@@ -658,9 +684,8 @@ public class MainActivity extends Activity {
         b.setTextColor(GOLD_LIGHT);
         b.setContentDescription(description);
         b.setStateListAnimator(null);
-        GradientDrawable bg = rounded(Color.parseColor("#211C0E"), 26,
-                Color.parseColor("#8A6D1F"), 1);
-        GradientDrawable mask = rounded(Color.WHITE, 26, Color.WHITE, 0);
+        GradientDrawable bg = rounded(SURFACE_2, 12, CARD_STROKE, 1);
+        GradientDrawable mask = rounded(Color.WHITE, 12, Color.WHITE, 0);
         b.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#55D4AF37")), bg, mask));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(52));
@@ -697,7 +722,10 @@ public class MainActivity extends Activity {
                     : u.startsWith("http://") ? "⚠" : "🔎");
         }
         if (browserShieldText != null) {
-            browserShieldText.setText("🛡 " + fmt(browserBlocked));
+            String shieldTxt = "🛡 " + fmt(browserBlocked);
+            browserShieldText.setTextSize(
+                    NumberFit.shieldTextSizeSp(shieldTxt.length()));
+            browserShieldText.setText(shieldTxt);
         }
         if (browserCountText != null) {
             browserCountText.setText("🚫 " + fmt(browserBlocked)
@@ -723,7 +751,7 @@ public class MainActivity extends Activity {
     private void showBrowserMenu() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.parseColor("#171717"));
+        box.setBackgroundColor(Color.parseColor("#1E1E20"));
         box.setPadding(dp(8), dp(10), dp(8), dp(10));
         browserCountText = text("", 13, GOLD_LIGHT, true);
         browserCountText.setPadding(dp(16), dp(6), dp(16), dp(10));
@@ -770,7 +798,7 @@ public class MainActivity extends Activity {
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
-                    rounded(Color.parseColor("#171717"), 20, CARD_STROKE, 1));
+                    rounded(Color.parseColor("#1E1E20"), 20, CARD_STROKE, 1));
             android.view.WindowManager.LayoutParams lp =
                     dialog.getWindow().getAttributes();
             lp.gravity = Gravity.BOTTOM;
@@ -811,7 +839,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, 0);
-        root.setBackgroundColor(Color.parseColor("#101010"));
+        root.setBackgroundColor(BG);
 
         // Barra superior tipo navegador real: escudo, dirección redondeada
         // con candado y micrófono, contador de pestañas y menú ⋮.
@@ -819,16 +847,17 @@ public class MainActivity extends Activity {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(8), dp(6), dp(4), dp(6));
-        topBar.setBackgroundColor(Color.parseColor("#171717"));
+        topBar.setBackgroundColor(Color.parseColor("#161617"));
 
         browserShieldText = text("🛡 0", 13, GOLD_LIGHT, true);
         browserShieldText.setGravity(Gravity.CENTER);
+        autoSizeNumber(browserShieldText, 9, 13);
         browserShieldText.setContentDescription(
                 "Escudo NavBLOK: anuncios bloqueados en el navegador");
         browserShieldText.setBackground(rounded(
-                Color.parseColor("#211C0E"), 18, Color.parseColor("#8A6D1F"), 1));
+                SURFACE_2, 999, Color.parseColor("#8A6D1F"), 1));
         LinearLayout.LayoutParams shieldLp =
-                new LinearLayout.LayoutParams(dp(58), dp(40));
+                new LinearLayout.LayoutParams(dp(76), dp(40));
         shieldLp.rightMargin = dp(6);
         browserShieldText.setLayoutParams(shieldLp);
         browserShieldText.setOnClickListener(v -> Toast.makeText(this,
@@ -842,7 +871,7 @@ public class MainActivity extends Activity {
         addressPill.setGravity(Gravity.CENTER_VERTICAL);
         addressPill.setPadding(dp(12), 0, dp(2), 0);
         addressPill.setBackground(rounded(
-                Color.parseColor("#2A2A2A"), 24, Color.parseColor("#3A3A3A"), 1));
+                SURFACE_2, 999, CARD_STROKE, 1));
         addressPill.setLayoutParams(new LinearLayout.LayoutParams(
                 0, dp(48), 1f));
 
@@ -955,12 +984,39 @@ public class MainActivity extends Activity {
                     WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 String host = NetPolicy.browserHost(url);
-                boolean inList = host != null && BlockList.get().isBlocked(host);
+                boolean paused = AdBlockVpnService.paused;
+                boolean inList = host != null && !paused
+                        && BlockList.get().isBlocked(host);
+                boolean casino = host != null && !paused
+                        && BlockList.get().isCasinoBlocked(host);
                 if (NetPolicy.shouldBlockBrowserRequest(
-                        url, request.isForMainFrame(), inList)) {
+                        url, request.isForMainFrame(), inList,
+                        paused, casino)) {
                     browserBlocked++;
+                    // v3.7: los bloqueos del navegador también cuentan
+                    // en Hoy/Registro (la app está fuera de la VPN, no
+                    // hay doble conteo con el DNS).
+                    if (host != null) {
+                        Stats.recordBlocked(MainActivity.this, host);
+                        QueryLog.record(MainActivity.this, host, true);
+                    }
                     runOnUiThread(() -> updateBrowserChrome(
                             webView == null ? "" : webView.getUrl()));
+                    if (request.isForMainFrame() && casino) {
+                        String page = "<html><head><meta name='viewport' "
+                                + "content='width=device-width, initial-scale=1'>"
+                                + "</head><body style='background:#0B0B0B;"
+                                + "color:#fff;font-family:sans-serif;"
+                                + "text-align:center;padding:64px 28px'>"
+                                + "<h1 style='color:#F2D57E'>Sitio de apuestas "
+                                + "bloqueado</h1><p style='color:#C9C9C9'>"
+                                + "NavBLOK bloqueó este casino. Si de verdad "
+                                + "quieres entrar, pausa el bloqueador "
+                                + "5 minutos en Inicio.</p></body></html>";
+                        return new WebResourceResponse("text/html", "utf-8",
+                                new java.io.ByteArrayInputStream(
+                                        page.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    }
                     // Respuesta vacía: el anuncio simplemente no carga.
                     return new WebResourceResponse("text/plain", "utf-8",
                             new java.io.ByteArrayInputStream(new byte[0]));
@@ -1014,7 +1070,7 @@ public class MainActivity extends Activity {
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER);
         bottomBar.setPadding(dp(8), dp(2), dp(8), dp(2));
-        bottomBar.setBackgroundColor(Color.parseColor("#171717"));
+        bottomBar.setBackgroundColor(Color.parseColor("#161617"));
         browserBackButton = browserIconButton("‹", "Atrás", 30);
         browserBackButton.setOnClickListener(v -> {
             if (webView.canGoBack()) webView.goBack();
@@ -1050,10 +1106,16 @@ public class MainActivity extends Activity {
     private void loadBrowserHome() {
         String home = "<html><head><meta name='viewport' "
                 + "content='width=device-width, initial-scale=1'></head>"
-                + "<body style='background:#0B0B0B;color:#fff;"
-                + "font-family:sans-serif;text-align:center;padding:48px 24px'>"
-                + "<h1 style='color:#F2D57E'>Navegador NavBLOK</h1>"
-                + "<p style='color:#C9C9C9'>Navega sin anuncios ni rastreadores."
+                + "<body style='background:#0F0F10;color:#fff;"
+                + "font-family:sans-serif;text-align:center;padding:56px 24px'>"
+                + "<div style='font-size:44px'>🛡</div>"
+                + "<div style='font-size:52px;font-weight:700;margin:10px 0 2px'>"
+                + fmt(browserBlocked) + "</div>"
+                + "<div style='color:#A8A8AD;font-size:14px'>anuncios y "
+                + "rastreadores bloqueados en el navegador</div>"
+                + "<h1 style='color:#fff;font-size:22px;margin:36px 0 6px'>"
+                + "Navegador NavBLOK</h1>"
+                + "<p style='color:#A8A8AD'>Navega sin anuncios ni rastreadores."
                 + "<br>100% gratis, sin pagos.</p>"
                 + (privateMode
                     ? "<p style='color:#F2D57E'>🕶 Modo privado encendido: "
@@ -1182,7 +1244,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(22), dp(8), dp(22), dp(16));
         box.addView(hint("Poderes extra para el navegador, hechos en "
-                + "NavBLOK. Gratis, sin tienda y sin extensiones de Chrome."));
+                + "NavBLOK. Gratis y sin tienda de extensiones."));
 
         addonSwitch(box, "⚡ Anuncios rapidísimos",
                 "En videos web, si sale un anuncio lo silencia, lo pone "
@@ -1242,20 +1304,27 @@ public class MainActivity extends Activity {
         box.addView(speedRow);
 
         Button translate = goldButton("🌎 Traducir esta página");
-        translate.setOnClickListener(v -> translateCurrentPage());
+        translate.setOnClickListener(v -> {
+            // Cerrar primero: si no, el diálogo tapa el resultado.
+            if (addonsDialog != null) addonsDialog.dismiss();
+            translateCurrentPage();
+        });
         box.addView(translate);
         box.addView(hint("Abre la página en el traductor web público de "
                 + "Google para leerla en español. La dirección se manda a "
                 + "ese traductor; páginas con sesión pueden no traducirse."));
 
         Button reader = goldButton("📖 Lector limpio");
-        reader.setOnClickListener(v -> openCleanReader());
+        reader.setOnClickListener(v -> {
+            if (addonsDialog != null) addonsDialog.dismiss();
+            openCleanReader();
+        });
         box.addView(reader);
         box.addView(hint("Muestra solo el texto del artículo, grande y "
                 + "legible, sin menús ni anuncios."));
 
         scroll.addView(box);
-        new AlertDialog.Builder(this)
+        addonsDialog = new AlertDialog.Builder(this)
                 .setTitle("🧩 Complementos de NavBLOK")
                 .setView(scroll)
                 .setPositiveButton("Listo", null)
@@ -1449,7 +1518,7 @@ public class MainActivity extends Activity {
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
                 conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("User-Agent", "NavBLOK/3.6 (Android)");
+                conn.setRequestProperty("User-Agent", "NavBLOK/3.9 (Android)");
                 if (conn.getResponseCode() != 200) {
                     throw new Exception("HTTP " + conn.getResponseCode());
                 }
@@ -1579,23 +1648,27 @@ public class MainActivity extends Activity {
     }
 
 
-    /** Cajita de estadística: número grande + etiqueta chica. */
+    /** Columna de estadística limpia: cifra blanca completa arriba,
+     *  etiqueta chica abajo. Sin cajita interior que robe ancho:
+     *  cada columna usa todo su tercio y el tamaño sale de
+     *  NumberFit, así nunca se corta ni se parte. */
     private TextView statBox(LinearLayout row, String label) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(6), dp(12), dp(6), dp(12));
-        box.setBackground(rounded(Color.parseColor("#111111"), 16, CARD_STROKE, 1));
-        TextView value = text("0", 24, GOLD_LIGHT, true);
+        box.setPadding(dp(2), dp(10), dp(2), dp(6));
+        TextView value = text("0", 22, Color.WHITE, true);
         value.setGravity(Gravity.CENTER);
+        autoSizeNumber(value, 13, 22);
         box.addView(value);
-        TextView name = text(label, 12, GRAY_TEXT, false);
+        TextView name = text(label.toUpperCase(Locale.US), 11, GRAY_TEXT, true);
         name.setGravity(Gravity.CENTER);
+        name.setPadding(0, dp(4), 0, 0);
+        name.setSingleLine(true);
+        name.setEllipsize(null);
         box.addView(name);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.leftMargin = dp(4);
-        lp.rightMargin = dp(4);
         row.addView(box, lp);
         return value;
     }
@@ -1606,10 +1679,10 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout statsCard = card();
-        statsCard.addView(cardTitle("📊", "Cuánto ha bloqueado"));
+        statsCard.addView(cardTitle("🛡", "Estadísticas"));
         LinearLayout statRow = new LinearLayout(this);
         statRow.setOrientation(LinearLayout.HORIZONTAL);
-        statRow.setPadding(0, dp(14), 0, 0);
+        statRow.setPadding(0, dp(10), 0, 0);
         statToday = statBox(statRow, "Hoy");
         statWeek = statBox(statRow, "Semana");
         statTotal = statBox(statRow, "Total");
@@ -1617,11 +1690,11 @@ public class MainActivity extends Activity {
         root.addView(statsCard);
 
         LinearLayout topCard = card();
-        topCard.addView(cardTitle("🏆", "Lo que más se bloquea"));
-        topText = text("Todavía nada.", 13, GRAY_TEXT, false);
-        topText.setTypeface(Typeface.MONOSPACE);
-        topText.setPadding(0, dp(8), 0, 0);
-        topCard.addView(topText);
+        topCard.addView(cardTitle("🏆", "Lo que más se bloquea (en total)"));
+        topBox = new LinearLayout(this);
+        topBox.setOrientation(LinearLayout.VERTICAL);
+        topBox.setPadding(0, dp(8), 0, 0);
+        topCard.addView(topBox);
         root.addView(topCard);
 
         LinearLayout logCard = card();
@@ -1639,20 +1712,20 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {}
         });
         logCard.addView(logSearch);
-        logText = text("Sin consultas todavía. Enciende el bloqueador.",
-                12, GRAY_TEXT, false);
-        logText.setTypeface(Typeface.MONOSPACE);
-        logText.setPadding(0, dp(8), 0, 0);
-        logText.setLineSpacing(dp(3), 1.0f);
-        logCard.addView(logText);
+        logBox = new LinearLayout(this);
+        logBox.setOrientation(LinearLayout.VERTICAL);
+        logBox.setPadding(0, dp(8), 0, 0);
+        logCard.addView(logBox);
         root.addView(logCard);
         return root;
     }
 
+    private String logFilter() {
+        return logSearch == null ? "" : logSearch.getText().toString().trim();
+    }
+
     private String logString() {
-        List<QueryLog.Entry> entries = QueryLog.snapshot(
-                logSearch == null ? "" : logSearch.getText().toString());
-        if (entries.isEmpty()) return "Nada por aquí todavía.";
+        List<QueryLog.Entry> entries = QueryLog.snapshot(this, logFilter());
         StringBuilder sb = new StringBuilder();
         for (QueryLog.Entry e : entries) {
             if (sb.length() > 0) sb.append('\n');
@@ -1660,6 +1733,84 @@ public class MainActivity extends Activity {
                     .append(e.time).append("  ").append(e.domain);
         }
         return sb.toString();
+    }
+
+    /** Fila alineada de Registro: izquierda flexible, derecha fija. */
+    private LinearLayout logRow(String left, String middle, String right) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(7), 0, dp(7));
+        if (left != null) {
+            TextView l = text(left, 13, GRAY_TEXT, false);
+            l.setSingleLine(true);
+            row.addView(l);
+        }
+        TextView m = text(middle, 13, Color.WHITE, false);
+        m.setSingleLine(true);
+        m.setEllipsize(TextUtils.TruncateAt.END);
+        m.setPadding(dp(8), 0, dp(8), 0);
+        row.addView(m, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (right != null) {
+            TextView r = text(right, 13, GOLD_LIGHT, true);
+            r.setSingleLine(true);
+            r.setGravity(Gravity.END);
+            row.addView(r);
+        }
+        return row;
+    }
+
+    private void buildTopRows() {
+        if (topBox == null) return;
+        topBox.removeAllViews();
+        List<String[]> pairs = Stats.topBlockedPairs(this, 10);
+        if (pairs.isEmpty()) {
+            topBox.addView(hint("Todavía nada."));
+            return;
+        }
+        for (int i = 0; i < pairs.size(); i++) {
+            int count = 0;
+            try { count = Integer.parseInt(pairs.get(i)[1]); }
+            catch (Exception ignored) {}
+            topBox.addView(logRow((i + 1) + ".", pairs.get(i)[0],
+                    "×" + fmt(count)));
+        }
+    }
+
+    private void buildLogRows() {
+        if (logBox == null) return;
+        logBox.removeAllViews();
+        List<QueryLog.Entry> entries = QueryLog.snapshot(this, logFilter());
+        if (entries.isEmpty()) {
+            if (!logFilter().isEmpty()) {
+                logBox.addView(hint("Ningún sitio coincide con tu búsqueda."));
+                return;
+            }
+            // Respaldo tras actualizar de v3.6: el registro nuevo aún
+            // no tiene entradas, pero Stats sí guardó los últimos
+            // bloqueados. Mostrarlos en vez de "nada" con conteo > 0.
+            String last = Stats.lastBlocked(this);
+            if (last != null && !last.trim().isEmpty()) {
+                for (String line : last.split("\n")) {
+                    String t = line.trim();
+                    int sp = t.indexOf("  ");
+                    if (sp > 0) {
+                        logBox.addView(logRow("🚫 " + t.substring(0, sp),
+                                t.substring(sp).trim(), null));
+                    } else if (!t.isEmpty()) {
+                        logBox.addView(logRow("🚫", t, null));
+                    }
+                }
+                return;
+            }
+            logBox.addView(hint("Nada por aquí todavía. Enciende el bloqueador."));
+            return;
+        }
+        for (QueryLog.Entry e : entries) {
+            logBox.addView(logRow((e.blocked ? "🚫 " : "✓  ") + e.time,
+                    e.domain, null));
+        }
     }
 
     // ---------- Ajustes ----------
@@ -1752,10 +1903,23 @@ public class MainActivity extends Activity {
         fullSwitch.setChecked(Prefs.fullBlockOn(this));
         fullSwitch.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setFullBlockOn(this, checked);
-            Toast.makeText(this, checked
-                    ? "Bloqueo completo encendido: actualizando listas grandes…"
-                    : "Bloqueo normal: lista ligera de siempre.",
-                    Toast.LENGTH_LONG).show();
+            // v3.7: el cambio aplica al instante. Apagar baja a la
+            // lista ligera ya (antes no hacía nada); encender usa la
+            // grande guardada mientras se actualiza en línea.
+            new Thread(() -> {
+                BlockList.get().reload(this);
+                runOnUiThread(() -> {
+                    lastUiState = "";
+                    refresh();
+                    Toast.makeText(this, checked
+                            ? "Bloqueo completo encendido: "
+                                    + fmt(BlockList.get().size())
+                                    + " sitios. Actualizando listas grandes…"
+                            : "Bloqueo normal: lista ligera de "
+                                    + fmt(BlockList.get().size()) + " sitios.",
+                            Toast.LENGTH_LONG).show();
+                });
+            }, "egx-list-reload").start();
             if (checked) ListUpdater.updateAsync(this, (ok, msg) ->
                     runOnUiThread(() -> { lastUiState = ""; refresh(); }));
         });
@@ -1961,7 +2125,8 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Reiniciar", (d, w) -> {
                     Stats.reset(this);
-                    QueryLog.clear();
+                    QueryLog.clear(this);
+                    browserBlocked = 0;
                     EgxWidget.refresh(this);
                     lastUiState = "";
                     refresh();
@@ -2010,10 +2175,7 @@ public class MainActivity extends Activity {
                     + Prefs.SEARCH_NAMES[i]);
             if (i == selected) {
                 b.setTextColor(Color.BLACK);
-                GradientDrawable bg = new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{GOLD_LIGHT, GOLD});
-                bg.setCornerRadius(dp(28));
+                GradientDrawable bg = rounded(GOLD, 12, GOLD, 0);
                 b.setBackground(bg);
             }
             b.setOnClickListener(v -> {
@@ -2035,11 +2197,8 @@ public class MainActivity extends Activity {
                     + "  (" + Prefs.DNS_SERVERS[i][0] + ")");
             if (i == selected) {
                 // El elegido se ve lleno de dorado, imposible confundirlo.
-                GradientDrawable sel = new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{GOLD_LIGHT, GOLD});
-                sel.setCornerRadius(dp(28));
-                GradientDrawable mask = rounded(Color.WHITE, 28, Color.WHITE, 0);
+                GradientDrawable sel = rounded(GOLD, 12, GOLD, 0);
+                GradientDrawable mask = rounded(Color.WHITE, 12, Color.WHITE, 0);
                 b.setBackground(new RippleDrawable(
                         ColorStateList.valueOf(Color.parseColor("#55000000")), sel, mask));
                 b.setTextColor(Color.BLACK);
@@ -2085,7 +2244,8 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(6), 0, 0);
         TextView label = text((alreadyBlocked ? "🚫 " : "❓ ") + domain, 12, Color.WHITE, false);
-        label.setTypeface(Typeface.MONOSPACE);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(label, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         if (alreadyBlocked) {
@@ -2134,7 +2294,8 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(6), 0, 0);
             TextView label = text(domain, 13, Color.WHITE, false);
-            label.setTypeface(Typeface.MONOSPACE);
+            label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(label, new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             Button remove = new Button(this);
@@ -2266,11 +2427,8 @@ public class MainActivity extends Activity {
 
         Button start = goldButton("Empezar");
         start.setTextColor(Color.BLACK);
-        GradientDrawable startBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{GOLD_LIGHT, GOLD});
-        startBg.setCornerRadius(dp(28));
-        GradientDrawable startMask = rounded(Color.WHITE, 28, Color.WHITE, 0);
+        GradientDrawable startBg = rounded(GOLD, 12, GOLD, 0);
+        GradientDrawable startMask = rounded(Color.WHITE, 12, Color.WHITE, 0);
         start.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#55000000")),
                 startBg, startMask));
@@ -2422,7 +2580,9 @@ public class MainActivity extends Activity {
                 + String.format(Locale.US, "%,d", count)
                 + " sitios en la lista activa (" + BlockList.get().source() + ")\n"
                 + String.format(Locale.US, "%,d", BlockList.get().securitySize())
-                + " sitios de seguridad · " + BlockList.get().learnedSize() + " aprendidos\n" + fecha + "\n"
+                + " sitios de seguridad · "
+                + String.format(Locale.US, "%,d", BlockList.get().casinoSize())
+                + " casinos · " + BlockList.get().learnedSize() + " aprendidos\n" + fecha + "\n"
                 + "DNS privado: " + dnsPrivado + "\n"
                 + "Apps excluidas: " + excl.size()
                 + (excl.isEmpty() ? "" : " " + excl) + "\n"
@@ -2456,26 +2616,14 @@ public class MainActivity extends Activity {
                 : (on ? "Bloqueando" : "Apagado"));
         statusText.setTextColor(Color.WHITE);
         statusDot.setTextColor(stateColor);
-        statusChip.setBackground(rounded(
-                paused ? Color.parseColor("#2A1F05")
-                        : (on ? Color.parseColor("#0E2413")
-                              : Color.parseColor("#1E1E1E")),
-                28, stateColor, 1));
+        statusChip.setBackground(rounded(SURFACE_2, 999, CARD_STROKE, 1));
         statusChip.setContentDescription(statusText.getText());
 
         // Botón principal: dorado brillante encendido, ámbar en pausa,
         // oscuro con anillo dorado apagado.
         toggleButton.setText(on || paused ? "APAGAR" : "ENCENDER");
-        GradientDrawable bg;
-        if (on || paused) {
-            bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    paused ? new int[]{Color.parseColor("#FFD54F"), AMBER}
-                           : new int[]{GOLD_LIGHT, GOLD_DARK});
-        } else {
-            bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.parseColor("#262626"),
-                              Color.parseColor("#141414")});
-        }
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(paused ? AMBER : (on ? GOLD : SURFACE_2));
         bg.setShape(GradientDrawable.OVAL);
         bg.setStroke(dp(2), on || paused ? GOLD_LIGHT : GOLD);
         GradientDrawable toggleMask = new GradientDrawable();
@@ -2499,7 +2647,7 @@ public class MainActivity extends Activity {
                       : "Toca el botón para empezar a bloquear"));
         pauseButton.setVisibility(on || paused ? View.VISIBLE : View.GONE);
         pauseButton.setText(paused ? "▶  Seguir bloqueando" : "⏸  Pausar 5 minutos");
-        todayText.setText(fmt(today));
+        setHeroNumber(todayText, today);
         totalText.setText("En total: " + fmt(total));
         if (lockdown) {
             warnText.setText("⚠ Tienes activo \u201cBloquear conexiones sin VPN\u201d. "
@@ -2517,11 +2665,11 @@ public class MainActivity extends Activity {
         }
         batteryCard.setVisibility(battOk ? View.GONE : View.VISIBLE);
 
-        statToday.setText(fmt(today));
-        statWeek.setText(fmt(week));
-        statTotal.setText(fmt(total));
-        topText.setText(top.isEmpty() ? "Todavía nada." : top);
-        logText.setText(log.isEmpty() ? "Nada por aquí todavía. Enciende el bloqueador." : log);
+        setStatNumber(statToday, today);
+        setStatNumber(statWeek, week);
+        setStatNumber(statTotal, total);
+        buildTopRows();
+        if (currentTab == 2) buildLogRows();
         if (currentTab == 3) listInfoText.setText(info);
     }
 }

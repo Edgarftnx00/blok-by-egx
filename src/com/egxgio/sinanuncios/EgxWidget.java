@@ -22,8 +22,10 @@ public class EgxWidget extends AppWidgetProvider {
         boolean on = AdBlockVpnService.running && !AdBlockVpnService.paused;
         views.setTextViewText(R.id.widget_estado,
                 AdBlockVpnService.paused ? "En pausa" : (on ? "Bloqueando" : "Apagado"));
+        // v3.9: solo la cifra, grande y completa (sin elipsis).
         views.setTextViewText(R.id.widget_contador,
-                "Hoy: " + Stats.todayCount(ctx) + " bloqueados");
+                String.format(java.util.Locale.US, "%,d",
+                        Stats.todayCount(ctx)));
         Intent open = new Intent(ctx, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

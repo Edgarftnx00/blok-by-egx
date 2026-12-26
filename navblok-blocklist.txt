@@ -67,8 +67,8 @@ fwtracks.freshmarketer.com
 # actualización en línea. Verificados el 2026-12-23 contra la lista
 # pública HaGeZi Gambling medium, que la app descarga al actualizar
 # (~115,712 dominios de casino/apuestas). Aquí sí van raíces: son
-# sitios de apuestas, no servicios. Draftea NO va: es la app que
-# Edgar usa y la lista pública tampoco la bloquea.
+# sitios de apuestas, no servicios. Draftea no va como casino:
+# abre sin anuncios (ver sección v3.8 al final).
 caliente.mx
 codere.mx
 playdoit.mx
@@ -114,3 +114,34 @@ betonline.ag
 mybookie.ag
 luckia.es
 sportium.es
+
+# Anuncios y rastreo en apps, incluido Draftea (v3.8, pedido de
+# Edgar: quitar los anuncios de Draftea sin tumbarla). El núcleo
+# draftea.mx/.com/.me abre; estos subdominios de anuncios caen.
+# Los de terceros ya venían en la lista grande; van aquí también
+# para que caigan desde la instalación y en modo ligero.
+ads.draftea.mx
+ad.draftea.mx
+tracking.draftea.mx
+analytics.draftea.mx
+ads.draftea.com
+tracking.draftea.com
+analytics.draftea.com
+ads.draftea.me
+tracking.draftea.me
+applovin.com
+applvn.com
+doubleclick.net
+googlesyndication.com
+googleadservices.com
+unityads.unity3d.com
+iads.unity3d.com
+app-measurement.com
+adjust.com
+appsflyer.com
+branch.io
+onesignal.com
+clevertap.com
+moengage.com
+amplitude.com
+mixpanel.com

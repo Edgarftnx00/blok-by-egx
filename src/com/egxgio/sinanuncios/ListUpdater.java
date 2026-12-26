@@ -96,33 +96,46 @@ public final class ListUpdater {
     /** Descarga, fusiona y guarda. Devuelve total de dominios. */
     static int updateNow(Context ctx) throws Exception {
         Set<String> domains = new HashSet<>();
-        // Si una fuente falla, la otra basta: no tumbar toda la actualización.
         int sourcesOk = 0;
+        int mainOk = 0;
+        int mainTotal = 0;
         boolean full = Prefs.fullBlockOn(ctx);
         if (full) {
-            try { domains.addAll(downloadWildcard(URL_OISD_BIG)); sourcesOk++; } catch (Exception ignored) {}
-            try { domains.addAll(downloadWildcard(URL_HAGEZI)); sourcesOk++; } catch (Exception ignored) {}
-            try { domains.addAll(downloadAdguard()); sourcesOk++; } catch (Exception ignored) {}
+            // Fuentes principales del modo completo (v3.7): si la red
+            // está mala y solo responde una, no se acepta el resultado
+            // porque encogería la lista buena de ~645 mil.
+            mainTotal = 3;
+            try { domains.addAll(downloadWildcard(URL_OISD_BIG)); sourcesOk++; mainOk++; } catch (Exception ignored) {}
+            try { domains.addAll(downloadWildcard(URL_HAGEZI)); sourcesOk++; mainOk++; } catch (Exception ignored) {}
+            try { domains.addAll(downloadAdguard()); sourcesOk++; mainOk++; } catch (Exception ignored) {}
         } else {
-            try { domains.addAll(downloadWildcard(URL_OISD)); sourcesOk++; } catch (Exception ignored) {}
+            mainTotal = 1;
+            try { domains.addAll(downloadWildcard(URL_OISD)); sourcesOk++; mainOk++; } catch (Exception ignored) {}
         }
         try { domains.addAll(downloadStevenBlack()); sourcesOk++; } catch (Exception ignored) {}
         if (sourcesOk == 0) throw new Exception("sin fuentes disponibles");
         // Casinos/apuestas siempre (también en modo normal), pero no
         // cuenta como fuente de anuncios: si solo esta responde, no
-        // debe reemplazar la lista buena anterior.
-        try { domains.addAll(downloadWildcard(URL_GAMBLING)); } catch (Exception ignored) {}
+        // debe reemplazar la lista buena anterior. Se guarda aparte
+        // para bloquear también la página principal en el navegador.
+        Set<String> gambling = new HashSet<>();
+        try { gambling = downloadWildcard(URL_GAMBLING); } catch (Exception ignored) {}
+        domains.addAll(gambling);
         domains.addAll(BlockList.readAsset(ctx, "extra-blocklist.txt"));
         domains.addAll(BlockList.readAsset(ctx, "navblok-blocklist.txt"));
         // Ninguna lista externa puede tumbar bancos/redes/gobierno:
         // fuera entradas que sean raíz protegida o padre de una.
         domains.removeIf(LearnPolicy::breaksProtectedRoot);
-        // Umbral alto: una descarga truncada/corrupta no debe reemplazar
-        // la lista buena (114k) por una mucho menor.
-        if (domains.size() < 50000) {
-            throw new Exception("descarga incompleta: " + domains.size());
-        }
         Set<String> pruned = prune(domains);
+        // v3.7: actualización parcial no encoge la lista buena. Se
+        // compara contra la anterior solo si era del mismo modo.
+        int previous = Prefs.listWasFull(ctx) == full
+                ? Prefs.listDomainCount(ctx) : 0;
+        if (!NetPolicy.shouldAcceptUpdatedList(full, pruned.size(),
+                previous, mainOk, mainTotal)) {
+            throw new Exception("descarga parcial (" + pruned.size()
+                    + "), se conserva la lista anterior");
+        }
         List<String> sorted = new ArrayList<>(pruned);
         Collections.sort(sorted);
 
@@ -146,7 +159,29 @@ public final class ListUpdater {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
         }
-        Prefs.setListInfo(ctx, System.currentTimeMillis(), sorted.size());
+        Prefs.setListInfo(ctx, System.currentTimeMillis(), sorted.size(), full);
+        // Casinos aparte, solo si la descarga vino completa; si falló,
+        // se conserva el archivo anterior (o la semilla embebida).
+        if (gambling.size() >= 1000) {
+            try {
+                Set<String> casinos = prune(gambling);
+                casinos.removeIf(LearnPolicy::breaksProtectedRoot);
+                List<String> casinoSorted = new ArrayList<>(casinos);
+                Collections.sort(casinoSorted);
+                File casinoTmp = new File(ctx.getFilesDir(),
+                        BlockList.CASINO_FILE + ".tmp");
+                File casinoDest = new File(ctx.getFilesDir(),
+                        BlockList.CASINO_FILE);
+                try (FileOutputStream out = new FileOutputStream(casinoTmp)) {
+                    for (String d : casinoSorted) {
+                        out.write(d.getBytes(StandardCharsets.UTF_8));
+                        out.write('\n');
+                    }
+                    out.flush();
+                }
+                if (!casinoTmp.renameTo(casinoDest)) casinoTmp.delete();
+            } catch (Exception ignored) {}
+        }
         // Seguridad aparte: si esta descarga falla, se conserva la anterior
         // y la lista de anuncios ya quedó actualizada igual.
         try { updateSecurity(ctx); } catch (Exception ignored) {}
@@ -216,7 +251,7 @@ public final class ListUpdater {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NavBLOK/3.6 (Android)");
+        conn.setRequestProperty("User-Agent", "NavBLOK/3.9 (Android)");
         if (conn.getResponseCode() != 200) {
             throw new Exception("HTTP " + conn.getResponseCode() + " en " + url);
         }

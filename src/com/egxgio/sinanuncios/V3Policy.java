@@ -131,9 +131,47 @@ final class V3Policy {
             "temu.com", "coppel.com", "walmart.com.mx", "telcel.com",
             "steampowered.com", "epicgames.com", "roblox.com", "honor.com",
             "scdn.co", "ytimg.com", "gstatic.com", "googleapis.com",
-            "nu.com.mx", "citibanamex.com", "banxico.org.mx", "sat.gob.mx"};
+            "nu.com.mx", "citibanamex.com", "banxico.org.mx", "sat.gob.mx",
+            // v3.7: CDN/servicios reales que faltaban.
+            // v3.8: Draftea abre (Edgar pidió quitar SUS ANUNCIOS, no
+            // tumbarla): el núcleo sigue protegido contra la lista de
+            // casinos, pero sus subdominios de anuncios/rastreo caen
+            // por isDrafteaAdDomain() antes que este candado.
+            "googlevideo.com", "cdninstagram.com", "google.com.mx",
+            "bbva.com", "banorte.com.mx",
+            "draftea.mx", "draftea.com", "draftea.me"};
 
     static String[] protectedRoots() { return PROTECTED.clone(); }
+
+    // v3.8: subdominios de anuncios/rastreo de Draftea. El núcleo
+    // (draftea.mx, www., api., app.) abre; estos caen igual que
+    // cualquier dominio de anuncios. Los anuncios de terceros que
+    // use (AppLovin, DoubleClick, Unity Ads, etc.) ya caen por la
+    // lista principal. Anuncios propios servidos desde el dominio
+    // principal no se pueden quitar por DNS sin tumbar la app.
+    private static final String[] DRAFTEA_ROOTS = {
+            "draftea.mx", "draftea.com", "draftea.me"};
+    private static final String[] AD_LABELS = {
+            "ads", "ad", "adserver", "adservice", "tracking", "track",
+            "analytics", "metrics", "banner", "banners", "marketing",
+            "promo-ads", "adtech"};
+
+    static boolean isDrafteaAdDomain(String domain) {
+        if (domain == null) return false;
+        String d = domain.toLowerCase(Locale.US);
+        if (d.endsWith(".")) d = d.substring(0, d.length() - 1);
+        for (String root : DRAFTEA_ROOTS) {
+            if (!d.endsWith("." + root)) continue;
+            String sub = d.substring(0, d.length() - root.length() - 1);
+            for (String label : sub.split("\\.")) {
+                for (String ad : AD_LABELS) {
+                    if (label.equals(ad) || label.startsWith(ad + "-")
+                            || label.endsWith("-" + ad)) return true;
+                }
+            }
+        }
+        return false;
+    }
 
     static boolean isProtectedDomain(String domain) {
         if (domain == null) return false;

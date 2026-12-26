@@ -2,7 +2,7 @@ package com.egxgio.sinanuncios;
 
 /**
  * Complementos propios del navegador NavBLOK (sin tienda, sin extensiones
- * de Chrome, sin código remoto): scripts fijos escritos en la app que se
+ * de otros navegadores, sin código remoto): scripts fijos escritos en la app que se
  * inyectan en la página abierta. Todo va en try/catch y es reversible:
  * apagar el interruptor quita el estilo inyectado.
  * Clase pura (sin Android) para probarla en JVM.
@@ -141,11 +141,21 @@ final class BrowserAddons {
             + "v.__navblokOrig=null;}}catch(e){}}"
             + "function restoreAll(){for(var i=0;i<touched.length;i++)"
             + "restore(touched[i]);touched=[];}"
-            + "function adForVideo(v,globalAd){if(globalAd)return true;"
-            + "var el=v;for(var i=0;i<7&&el;i++){"
+            // v3.7: el anuncio debe estar en el MISMO reproductor que
+            // este video (clase de anuncio en un ancestro cercano o
+            // marca/botón Saltar dentro de un contenedor del tamaño
+            // del video). Antes cualquier anuncio en la página
+            // aceleraba y silenciaba TODOS los videos.
+            + "function adForVideo(v){var el=v;var vr=v.getBoundingClientRect();"
+            + "for(var i=0;i<7&&el;i++){"
             + "var c=' '+(el.className||'')+' ';"
             + "if(/[-_ ](ad-showing|ad-interrupting|ad-playing|video-ad)[-_ ]/"
-            + ".test(c))return true;el=el.parentElement;}return false;}"
+            + ".test(c))return true;"
+            + "if(i>0&&el.querySelector){var r=el.getBoundingClientRect();"
+            + "if(r.width<=vr.width*1.6+60&&r.height<=vr.height*1.6+60){"
+            + "var marks=el.querySelectorAll(AD+','+SKIP);"
+            + "for(var k=0;k<marks.length;k++)if(visible(marks[k]))return true;}}"
+            + "el=el.parentElement;}return false;}"
             + "function tick(){try{"
             + "var skipBtns=document.querySelectorAll(SKIP);"
             + "var skipVisible=false;"
@@ -153,10 +163,9 @@ final class BrowserAddons {
             + "if(visible(skipBtns[i])&&!skipBtns[i].disabled){"
             + "skipVisible=true;"
             + "try{skipBtns[i].click();}catch(e){}}}"
-            + "var globalAd=skipVisible||anyVisible(AD);"
             + "var videos=document.querySelectorAll('video');"
             + "for(var j=0;j<videos.length;j++){var v=videos[j];"
-            + "if(!visible(v)||!adForVideo(v,globalAd)){restore(v);continue;}"
+            + "if(!visible(v)||!adForVideo(v)){restore(v);continue;}"
             + "if(!v.__navblokOrig){"
             + "v.__navblokOrig={rate:v.playbackRate||1,"
             + "volume:(typeof v.volume==='number'?v.volume:1),"
