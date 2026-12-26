@@ -313,9 +313,42 @@ final class NetPolicy {
     static boolean shouldBlockBrowserRequest(String url, boolean isMainFrame,
                                              boolean hostInBlocklist,
                                              boolean paused, boolean casinoHost) {
+        return shouldBlockBrowserRequest(url, isMainFrame, hostInBlocklist,
+                paused, casinoHost, false);
+    }
+
+    /**
+     * v4.0: un sitio que el usuario bloqueó tocando el Registro
+     * también se bloquea como página principal en el navegador,
+     * igual que un casino conocido. En pausa nada se bloquea.
+     */
+    static boolean shouldBlockBrowserRequest(String url, boolean isMainFrame,
+                                             boolean hostInBlocklist,
+                                             boolean paused, boolean casinoHost,
+                                             boolean userBlockedHost) {
         if (paused || browserHost(url) == null) return false;
-        if (isMainFrame) return casinoHost;
+        if (isMainFrame) return casinoHost || userBlockedHost;
         return hostInBlocklist;
+    }
+
+    // ---------- Pausa desde la notificación (v4.0) ----------
+
+    /** Botón de la notificación permanente según el estado. */
+    static String notificationPauseLabel(boolean paused) {
+        return paused ? "Reanudar" : "Pausar 5 min";
+    }
+
+    /** Acción que dispara ese botón. */
+    static String notificationPauseAction(boolean paused) {
+        return paused ? "com.egxgio.sinanuncios.RESUME"
+                : "com.egxgio.sinanuncios.PAUSE";
+    }
+
+    /** Minutos que faltan de pausa, redondeado hacia arriba (mínimo 1). */
+    static int pauseRemainingMinutes(long pauseUntilMs, long nowMs) {
+        long left = pauseUntilMs - nowMs;
+        if (left <= 0) return 0;
+        return (int) Math.max(1, (left + 59999) / 60000);
     }
 
     // ---------- Descargas: solo archivo directo y público ----------

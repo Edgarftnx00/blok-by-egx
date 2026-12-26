@@ -797,6 +797,93 @@ public class LogicTest {
                 && NumberFit.statTextSizeSp(7) >= NumberFit.statTextSizeSp(9)
                 && NumberFit.heroTextSizeSp(5) >= NumberFit.heroTextSizeSp(9));
 
+
+        // --- v4.0: 1, 4, 6, 7, 10 + interfaz nueva ---
+        // 1. Avisos de cookies: esconde, no acepta por el usuario.
+        String cookiesOn = BrowserAddons.cookieConsentScript(true);
+        check("v4.0 cookies: esconde banners conocidos",
+                cookiesOn.contains("onetrust-banner-sdk")
+                && cookiesOn.contains("qc-cmp2-container")
+                && cookiesOn.contains("CybotCookiebotDialog")
+                && cookiesOn.contains("cookie-consent"));
+        check("v4.0 cookies: detecta aviso flotante por texto",
+                cookiesOn.contains("consentimiento")
+                && cookiesOn.contains("aceptar")
+                && cookiesOn.contains("position")
+                && cookiesOn.contains("MutationObserver"));
+        check("v4.0 cookies: nunca pulsa Aceptar",
+                !cookiesOn.contains(".click()"));
+        check("v4.0 cookies: apagar restaura lo escondido",
+                BrowserAddons.cookieConsentScript(false).contains("restore")
+                && BrowserAddons.cookieConsentScript(false)
+                        .contains("old.remove()"));
+        check("v4.0 cookies: va en los complementos al cargar",
+                BrowserAddons.applyOnLoadScript(false, false, false, true)
+                        .contains("navblok-cookies")
+                && !BrowserAddons.applyOnLoadScript(false, false, false, false)
+                        .contains("#onetrust-banner-sdk"));
+
+        // 4. Tocar un dominio del Registro: bloquear/permitir.
+        check("v4.0 dominio: permitido ofrece bloquear",
+                DomainActionPolicy.offer(false, false)
+                        == DomainActionPolicy.OFFER_BLOCK);
+        check("v4.0 dominio: bloqueado ofrece permitir",
+                DomainActionPolicy.offer(true, false)
+                        == DomainActionPolicy.OFFER_ALLOW);
+        check("v4.0 dominio: raíz protegida no se toca",
+                DomainActionPolicy.offer(false, true)
+                        == DomainActionPolicy.PROTECTED
+                && DomainActionPolicy.stateLabel(false, true, false, false)
+                        .contains("protegido"));
+        check("v4.0 dominio: bloqueado por ti se puede deshacer/permitir",
+                DomainActionPolicy.stateLabel(true, false, true, false)
+                        .contains("Tú lo bloqueaste")
+                && NetPolicy.shouldBlockBrowserRequest(
+                        "https://ejemplo.com/", true, false, false, false, true)
+                && !NetPolicy.shouldBlockBrowserRequest(
+                        "https://ejemplo.com/", true, false, true, false, true));
+
+        // 6. Datos y tiempo ahorrados (estimado honesto).
+        check("v4.0 ahorro: cero bloqueos = cero",
+                SavingsPolicy.estimatedBytes(0) == 0
+                && "0 MB".equals(SavingsPolicy.formatData(0))
+                && "0 min".equals(SavingsPolicy.formatTime(0)));
+        check("v4.0 ahorro: 15,764 bloqueos estimado razonable",
+                "462 MB".equals(SavingsPolicy.formatData(15764))
+                && "1 h 6 min".equals(SavingsPolicy.formatTime(15764)));
+        check("v4.0 ahorro: cifras grandes en GB y horas",
+                SavingsPolicy.formatData(100000).endsWith("GB")
+                && SavingsPolicy.formatTime(100000).contains("h")
+                && SavingsPolicy.estimatedBytes(-5) == 0);
+
+        // 7. Pestañas/pantalla completa/archivos: la decisión de
+        // bloqueo sigue igual en cada pestaña y en pausa no bloquea.
+        check("v4.0 pestañas: subrecurso bloqueado, principal no",
+                NetPolicy.shouldBlockBrowserRequest(
+                        "https://doubleclick.net/ad.js", false, true,
+                        false, false, false)
+                && !NetPolicy.shouldBlockBrowserRequest(
+                        "https://ejemplo.com/", true, true,
+                        false, false, false));
+
+        // 10. Pausa desde la notificación.
+        check("v4.0 notificación: botón Pausar 5 min / Reanudar",
+                "Pausar 5 min".equals(NetPolicy.notificationPauseLabel(false))
+                && "Reanudar".equals(NetPolicy.notificationPauseLabel(true))
+                && NetPolicy.notificationPauseAction(false).endsWith(".PAUSE")
+                && NetPolicy.notificationPauseAction(true).endsWith(".RESUME"));
+        check("v4.0 notificación: minutos restantes de pausa",
+                NetPolicy.pauseRemainingMinutes(1000 + 5 * 60000, 1000) == 5
+                && NetPolicy.pauseRemainingMinutes(1000 + 30000, 1000) == 1
+                && NetPolicy.pauseRemainingMinutes(1000, 2000) == 0);
+
+        // Regresión: Draftea abre, casinos caen, raíces protegidas.
+        check("v4.0 regresión: Draftea abre y sus anuncios caen",
+                V3Policy.isProtectedDomain("www.draftea.mx")
+                && V3Policy.isDrafteaAdDomain("ads.draftea.mx")
+                && !V3Policy.isProtectedDomain("bet365.com")
+                && V3Policy.isProtectedDomain("web.whatsapp.com"));
+
         System.out.println("Tests: " + pass + " pass / " + fail + " fail");
         if (fail > 0) System.exit(1);
     }

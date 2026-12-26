@@ -6,7 +6,7 @@ Solo intercepta consultas DNS (UDP 53): bloquea dominios de anuncios y
 rastreadores con NXDOMAIN y reenvía el resto al DNS elegido (Cloudflare/Google/Quad9).
 El resto del tráfico no pasa por la VPN.
 
-- Paquete: `com.egxgio.sinanuncios`, versión 3.9, minSdk 26, targetSdk 34.
+- Paquete: `com.egxgio.sinanuncios`, versión 4.0, minSdk 26, targetSdk 34.
 - Lista de bloqueo: `assets/blocklist.txt` (114,937 dominios en v1.3, actualizable en línea desde v2.0),
   fusión de StevenBlack/hosts + OISD small (descargadas el 2026-12-23)
   + `extra-blocklist.txt` propia, deduplicada y podada con
@@ -32,6 +32,24 @@ Solo correr:
 - Android permite una sola VPN a la vez: no va junto con Proton/WARP.
 - DNS cifrado (DoH/DoT) dentro de apps puede saltarse el filtro.
 - No probada en emulador ni en el HONOR todavía; lógica DNS sí probada en JVM.
+
+## Novedades v4.0 (pestañas, cookies, ahorro y pausa en notificación)
+
+- **Interfaz nueva combinada**: limpia y profesional, tarjetas
+  suaves, iconos consistentes y navegador con barra redondeada,
+  en negro/dorado NavBLOK.
+- **Avisos de cookies fuera** en el navegador (solo se esconden,
+  no se acepta nada por ti), con interruptor en Complementos.
+- **Toca un sitio en el Registro** para bloquearlo o permitirlo
+  al instante, con confirmación y Deshacer; las raíces
+  protegidas no se pueden bloquear.
+- **Datos y tiempo ahorrados** en Registro e Inicio, marcados
+  como estimado.
+- **Pestañas de verdad** con lista en tarjetas, pantalla
+  completa en videos y subir archivos funcionando.
+- **Pausa desde la notificación**: botón Pausar 5 min /
+  Reanudar en la notificación permanente.
+- Proyecto de Edgar Giovani Escamilla (@_egxgio).
 
 ## Novedades v3.9 (interfaz nueva limpia, cifras completas)
 

@@ -31,6 +31,7 @@ public final class BlockList {
     private volatile boolean securityEnabled = true;
     private volatile boolean antiBypassEnabled = true;
     private volatile Set<String> userWhitelist = Collections.emptySet();
+    private volatile Set<String> userBlocked = Collections.emptySet();
     private volatile Set<String> learned = Collections.emptySet();
     private volatile boolean loaded = false;
     private volatile String source = "embebida";
@@ -126,6 +127,7 @@ public final class BlockList {
 
     public static void reloadWhitelist(Context ctx) {
         INSTANCE.userWhitelist = Prefs.whitelist(ctx);
+        INSTANCE.userBlocked = Prefs.userBlocked(ctx);
         INSTANCE.securityEnabled = Prefs.securityOn(ctx);
         INSTANCE.antiBypassEnabled = Prefs.antiBypassOn(ctx);
         INSTANCE.learned = Prefs.learned(ctx);
@@ -187,6 +189,10 @@ public final class BlockList {
         // gobierno, núcleo de Draftea) jamás se bloquea, aunque la
         // lista grande descargada la trajera.
         if (V3Policy.isProtectedDomain(d)) return false;
+        // v4.0: lo que el usuario bloqueó tocando el Registro cae
+        // igual que la lista (la lista blanca de arriba ya ganó si
+        // después lo permitió).
+        if (matchesSuffix(d, userBlocked)) return true;
         if (matchesSuffix(d, set)) return true;
         if (matchesSuffix(d, learned)) return true;
         return V3Policy.shouldBlockSecurity(securityEnabled, d,
@@ -203,6 +209,18 @@ public final class BlockList {
         if (matchesSuffix(d, userWhitelist)) return false;
         if (V3Policy.isProtectedDomain(d)) return false;
         return matchesSuffix(d, casinoDomains);
+    }
+
+    /** ¿El usuario bloqueó este dominio desde el Registro? (v4.0) */
+    public boolean isUserBlocked(String domain) {
+        if (domain == null) return false;
+        return matchesSuffix(domain.toLowerCase(Locale.ROOT), userBlocked);
+    }
+
+    /** ¿El usuario permitió este dominio (lista blanca)? (v4.0) */
+    public boolean isUserAllowed(String domain) {
+        if (domain == null) return false;
+        return matchesSuffix(domain.toLowerCase(Locale.ROOT), userWhitelist);
     }
 
     /** ¿El dominio o alguno de sus padres está en el conjunto? */

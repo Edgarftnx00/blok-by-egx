@@ -74,6 +74,15 @@ public final class Prefs {
         p(ctx).edit().putBoolean("addon_fast_ads", on).apply();
     }
 
+    // Quitar avisos de cookies en el navegador (encendido por defecto)
+    public static boolean addonCookieConsent(Context ctx) {
+        return p(ctx).getBoolean("addon_cookie_consent", true);
+    }
+
+    public static void setAddonCookieConsent(Context ctx, boolean on) {
+        p(ctx).edit().putBoolean("addon_cookie_consent", on).apply();
+    }
+
     public static int addonVideoSpeedIndex(Context ctx) {
         return BrowserAddons.clampVideoSpeedIndex(
                 p(ctx).getInt("addon_video_speed", 0));
@@ -256,6 +265,28 @@ public final class Prefs {
         Set<String> s = whitelist(ctx);
         s.remove(domain);
         p(ctx).edit().putStringSet("whitelist", s).apply();
+        BlockList.reloadWhitelist(ctx);
+    }
+
+    // ---- Dominios bloqueados por el usuario desde el Registro (v4.0) ----
+    public static Set<String> userBlocked(Context ctx) {
+        return new HashSet<>(p(ctx).getStringSet("user_blocked", new HashSet<>()));
+    }
+
+    public static boolean addUserBlocked(Context ctx, String domain) {
+        String d = normalize(domain);
+        if (d == null) return false;
+        Set<String> s = userBlocked(ctx);
+        s.add(d);
+        p(ctx).edit().putStringSet("user_blocked", s).apply();
+        BlockList.reloadWhitelist(ctx);
+        return true;
+    }
+
+    public static void removeUserBlocked(Context ctx, String domain) {
+        Set<String> s = userBlocked(ctx);
+        s.remove(domain);
+        p(ctx).edit().putStringSet("user_blocked", s).apply();
         BlockList.reloadWhitelist(ctx);
     }
 

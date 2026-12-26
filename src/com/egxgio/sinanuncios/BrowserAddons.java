@@ -88,6 +88,85 @@ final class BrowserAddons {
                 + "padding:0!important}");
     }
 
+
+    /**
+     * Quitar avisos de cookies (v4.0): esconde los banners de
+     * consentimiento conocidos y los avisos flotantes que hablan de
+     * cookies con botones de aceptar/rechazar. Solo esconde: nunca
+     * pulsa Aceptar por el usuario ni toca el resto de la página.
+     * Reversible: apagarlo restaura lo escondido y quita el vigilante.
+     */
+    static String cookieConsentScript(boolean on) {
+        if (!on) {
+            return "(function(){try{var st=window.__navblokCookies;"
+                    + "if(st){if(st.obs)st.obs.disconnect();"
+                    + "if(st.timer)clearInterval(st.timer);"
+                    + "if(st.restore)st.restore();"
+                    + "window.__navblokCookies=null;}"
+                    + "var old=document.getElementById('navblok-cookies');"
+                    + "if(old)old.remove();"
+                    + "return 'off';}catch(e){return 'error';}})()";
+        }
+        String css = "#onetrust-banner-sdk,#onetrust-consent-sdk,"
+                + ".onetrust-pc-dark-filter,#qc-cmp2-container,"
+                + ".qc-cmp2-container,.fc-consent-root,#didomi-host,"
+                + ".didomi-popup-container,#CybotCookiebotDialog,"
+                + "#cookiebot,.cookie-consent,#cookie-consent,"
+                + ".cookie-banner,#cookie-banner,.cc-window,.cc-banner,"
+                + "#gdpr-banner,.gdpr-banner,#consent-banner,"
+                + ".consent-banner,[id*='cookie-consent'],"
+                + "[class*='cookie-consent'],[id*='consent-banner'],"
+                + "[class*='consent-banner'],[aria-label*='cookie' i]"
+                + "{display:none!important}";
+        String style = styleScript("navblok-cookies", css);
+        String watcher = "(function(){try{"
+            + "if(window.__navblokCookies)return 'on';"
+            + "var hidden=[];"
+            + "function restore(){for(var i=0;i<hidden.length;i++){try{"
+            + "hidden[i].el.style.display=hidden[i].display;}catch(e){}}"
+            + "hidden=[];}"
+            + "var WORDS=/(cookie|cookies|consentimiento|consent)/i;"
+            + "var ACT=/(aceptar|accept|rechazar|reject|permitir|allow|"
+            + "configurar|preferences|privacidad|privacy)/i;"
+            + "function looksLikeBanner(el){try{"
+            + "var cs=window.getComputedStyle(el);"
+            + "if(cs.display==='none'||cs.visibility==='hidden')return false;"
+            + "if(cs.position!=='fixed'&&cs.position!=='sticky'"
+            + "&&cs.position!=='absolute')return false;"
+            + "var r=el.getBoundingClientRect();"
+            + "if(r.width<200||r.height<40)return false;"
+            + "if(r.height>window.innerHeight*0.65)return false;"
+            + "var t=(el.innerText||el.textContent||'').slice(0,900);"
+            + "if(t.length<20||!WORDS.test(t)||!ACT.test(t))return false;"
+            + "var btns=el.querySelectorAll('button,a,[role=button]');"
+            + "return btns.length>0;}catch(e){return false;}}"
+            + "var lastSweep=0;"
+            + "function sweep(){try{var now=Date.now();"
+            + "if(now-lastSweep<300)return;lastSweep=now;"
+            + "var nodes=document.querySelectorAll('div,section,aside,footer');"
+            + "var hid=false;"
+            + "for(var i=0;i<nodes.length;i++){var el=nodes[i];"
+            + "if(el.__navblokCookieHidden)continue;"
+            + "if(looksLikeBanner(el)){"
+            + "hidden.push({el:el,display:el.style.display||''});"
+            + "el.__navblokCookieHidden=true;"
+            + "el.style.setProperty('display','none','important');"
+            + "hid=true;}}"
+            + "if(hid){try{document.documentElement.style.overflow='auto';"
+            + "document.body.style.overflow='auto';}catch(e){}}"
+            + "}catch(e){}}"
+            + "sweep();"
+            + "var obs=null;"
+            + "try{obs=new MutationObserver(function(){sweep();});"
+            + "obs.observe(document.documentElement,"
+            + "{childList:true,subtree:true});}catch(e){}"
+            + "var timer=setInterval(sweep,1500);"
+            + "setTimeout(function(){clearInterval(timer);},20000);"
+            + "window.__navblokCookies={obs:obs,timer:timer,restore:restore};"
+            + "return 'on';}catch(e){return 'error';}})()";
+        return style + ";" + watcher;
+    }
+
     /** Aplica los interruptores persistentes al cargar cada página. */
     static String applyOnLoadScript(boolean darkMode, boolean hideAdGaps) {
         return applyOnLoadScript(darkMode, hideAdGaps, true);
@@ -95,8 +174,14 @@ final class BrowserAddons {
 
     static String applyOnLoadScript(boolean darkMode, boolean hideAdGaps,
                                     boolean fastAds) {
+        return applyOnLoadScript(darkMode, hideAdGaps, fastAds, true);
+    }
+
+    static String applyOnLoadScript(boolean darkMode, boolean hideAdGaps,
+                                    boolean fastAds, boolean cookieConsent) {
         return darkModeScript(darkMode) + ";" + hideAdGapsScript(hideAdGaps)
-                + ";" + fastAdsScript(fastAds);
+                + ";" + fastAdsScript(fastAds)
+                + ";" + cookieConsentScript(cookieConsent);
     }
 
     /**

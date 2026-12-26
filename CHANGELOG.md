@@ -1,5 +1,40 @@
 # Cambios
 
+## v4.0 (2026-12-25) — pestañas, cookies, ahorro y pausa en notificación
+
+- **Interfaz nueva combinada**: limpia y profesional, tarjetas
+  suaves con más aire, tipografía clara, iconos consistentes,
+  barra inferior con píldora dorada en la sección activa y
+  navegador con barra redondeada tipo navegador real. Negro y
+  dorado NavBLOK, con su logo, fácil para quien la usa por
+  primera vez.
+- **1. Avisos de cookies fuera**: en el navegador, los banners
+  de consentimiento se esconden solos (interruptor en
+  Complementos, encendido). Solo se esconden: NavBLOK no acepta
+  nada por ti ni toca el resto de la página.
+- **4. Toca un sitio en el Registro**: cualquier dominio de
+  "Lo que más se bloquea" o de la actividad reciente se puede
+  bloquear o permitir al instante, con confirmación clara y
+  botón Deshacer. Las raíces protegidas (bancos, redes, Draftea)
+  no se pueden bloquear para no romper tus apps. Lo bloqueado
+  por ti también se ve y se quita en Ajustes → Lista blanca.
+- **6. Datos y tiempo ahorrados**: Registro e Inicio muestran
+  cuánto te has ahorrado, marcado como estimado (cada bloqueo
+  cuenta como unos 30 KB y un cuarto de segundo no descargado).
+- **7. Pestañas de verdad**: abre, cambia y cierra pestañas con
+  su lista en tarjetas; los enlaces que abren ventana nueva van
+  a una pestaña nueva. Pantalla completa en videos y subir
+  archivos ya funcionan (antes esos botones no hacían nada).
+- **10. Pausa desde la notificación**: la notificación
+  permanente trae botón **Pausar 5 min** y, en pausa,
+  **Reanudar**, con los minutos que faltan.
+- Se mantiene todo lo anterior: ya no se apaga solo con señal
+  débil y vuelve solo, Draftea abre sin sus anuncios de
+  terceros, casinos bloqueados, cifras completas sin cortarse
+  y fail-open para nunca dejarte sin internet.
+- Gracias a los reportes seguimos actualizando. Proyecto de
+  Edgar Giovani Escamilla (@_egxgio).
+
 ## v3.9 (2026-12-25) — interfaz nueva limpia, cifras completas
 
 - **Cifras que ya no se cortan**: en Registro, Semana y Total se

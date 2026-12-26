@@ -390,7 +390,7 @@ public class AdBlockVpnService extends VpnService {
         startForeground(NOTIF_ID, buildNotification());
         if (ACTION_PAUSE.equals(action)) {
             // Pausar sin estar encendido no debe encenderlo al reanudar.
-            if (active || paused) pauseVpn(); else { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
+            if (active || paused || waitingForNetwork) { waitingForNetwork = false; handler.removeCallbacks(retryRunnable); pauseVpn(); } else { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
         } else if (ACTION_RESUME.equals(action)) {
             if (!paused) { if (!active) { stopForeground(true); stopSelf(); return START_NOT_STICKY; } }
             else { handler.removeCallbacks(resumeRunnable); resumeRunnable.run(); }
@@ -559,13 +559,19 @@ public class AdBlockVpnService extends VpnService {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent openPi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // v4.0: pausa/reanudar desde la notificación permanente.
+        // getForegroundService (no getService): con la app en segundo
+        // plano, un PendingIntent de servicio normal puede no llegar
+        // en Android nuevo y el botón parecía muerto.
         Intent stop = new Intent(this, AdBlockVpnService.class).setAction(ACTION_STOP);
-        PendingIntent stopPi = PendingIntent.getService(this, 1, stop,
+        PendingIntent stopPi = PendingIntent.getForegroundService(this, 1, stop,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent pause = new Intent(this, AdBlockVpnService.class)
-                .setAction(paused ? ACTION_RESUME : ACTION_PAUSE);
-        PendingIntent pausePi = PendingIntent.getService(this, 2, pause,
+                .setAction(NetPolicy.notificationPauseAction(paused));
+        PendingIntent pausePi = PendingIntent.getForegroundService(this, 2, pause,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        int pauseLeft = NetPolicy.pauseRemainingMinutes(
+                Prefs.pauseUntil(this), System.currentTimeMillis());
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
@@ -577,14 +583,18 @@ public class AdBlockVpnService extends VpnService {
                 .setContentText(lockdownEnabled
                         ? "Ojo: apaga \u201cBloquear conexiones sin VPN\u201d en Ajustes \u2192 VPN o te quedas sin internet al apagar NavBLOK"
                         : paused
-                        ? "Vuelve solo en 5 minutos"
+                        ? "Vuelve solo en " + Math.max(1, pauseLeft)
+                                + (pauseLeft == 1 ? " minuto" : " minutos")
+                                + " · toca Reanudar para seguir ya"
                         : waitingForNetwork
                         ? "La señal falló: tu internet sigue normal y el bloqueador vuelve solo"
                         : "Quitando anuncios de tus apps")
                 .setSmallIcon(R.drawable.ic_stat_blok)
                 .setContentIntent(openPi)
-                .addAction(android.R.drawable.ic_media_pause,
-                        paused ? "Seguir" : "Pausar 5 min", pausePi)
+                .addAction(paused
+                                ? android.R.drawable.ic_media_play
+                                : android.R.drawable.ic_media_pause,
+                        NetPolicy.notificationPauseLabel(paused), pausePi)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Apagar", stopPi)
                 .setOngoing(true)
                 .build();
